@@ -281,6 +281,7 @@ func main() {
 	auth.GET("/settings/eqsl", middleware.RequireMFA(db, cfg.RequireMFA), setH.GetEqsl)
 	auth.POST("/settings/eqsl", middleware.RequireMFA(db, cfg.RequireMFA), setH.SaveEqsl)
 	auth.POST("/settings/eqsl/upload", middleware.RequireMFA(db, cfg.RequireMFA), setH.UploadEqsl)
+	auth.POST("/settings/eqsl/sync", middleware.RequireMFA(db, cfg.RequireMFA), setH.SyncEqsl)
 
 	// 插件系统端点与功能插件路由：/api/plugins（列表/开关）、/api/ext/<name>/...
 	// 对外只读展示挂在 /api/public/ext/<name>，不要求登录。

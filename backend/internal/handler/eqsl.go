@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"html"
 	"io"
 	"mime/multipart"
 	"net"
@@ -13,6 +14,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -45,6 +47,7 @@ const (
 	eqslKeyPassword     = "eqsl_password"
 	eqslKeySince        = "eqsl_since"
 	eqslKeyLastUploadAt = "eqsl_last_upload_at"
+	eqslKeyLastSyncAt   = "eqsl_last_sync_at"
 )
 
 // 包级变量：测试用 httptest 换掉，跑完再还原。
@@ -73,6 +76,7 @@ func (h *SettingsHandler) GetEqsl(c *gin.Context) {
 		"eqsl_password_set":   pass != "",
 		"eqsl_since":          h.getSetting(eqslKeySince),
 		"eqsl_last_upload_at": h.getSetting(eqslKeyLastUploadAt),
+		"eqsl_last_sync_at":   h.getSetting(eqslKeyLastSyncAt),
 	})
 }
 
@@ -466,4 +470,312 @@ func eqslReplyError(errs []string) error {
 		snippet = string([]rune(snippet)[:200])
 	}
 	return fmt.Errorf("eQSL 拒绝上传：%s", snippet)
+}
+
+// ---------------------------------------------------------------------------
+// eQSL InBox 拉取 + 总同步
+//
+// 接口：GET https://www.eqsl.cc/qslcard/DownloadInBox.cfm?UserName=CALL&Password=PASS[&RcvdSince=YYYYMMDDHHMM]
+//   - 成功页里写 "Your ADIF log file has been built"，页内给出两个链接（.adi / .txt）。
+//     生成的文件只保留几个小时，所以必须拿到链接后立刻二次下载，不能缓存链接留到下次。
+//   - 下载到的 ADIF 是 UTC 时间，只有 BAND 没有 FREQ，用 EQSL_QSL_RCVD / EQSL_QSLRDATE /
+//     EQSL_AG 表示确认。导入器（importADIFWithOptions + Eqsl:true）已经按这套语义只更新不新建。
+//   - 密码在 query 里，任何错误文本都要先过 redactSecret 再往外抛。
+const (
+	eqslInboxMaxBody = 2 << 20  // 索引页是 HTML，2MB 足够
+	eqslInboxAdifMax = 32 << 20 // ADIF 可能很大，和 LoTW 一个量级
+	eqslInboxMarker  = "your adif log file has been built"
+
+	// RcvdSince 是 eQSL 自己的紧凑格式：YYYYMMDDHHMM（UTC，不带分隔符）
+	eqslInboxSinceLayout = "200601021504"
+	// 没有新确认时用它代替真实文件：导入器读到空记录，返回全 0
+	eqslEmptyInboxADIF = "<ADIF_VER:5>3.1.6<EOH>"
+)
+
+var (
+	eqslInboxEndpoint = "https://www.eqsl.cc/qslcard/DownloadInBox.cfm"
+	// 抓 href：单双引号都认，.adi / .txt 都先收下，后面再挑。
+	eqslInboxLinkRe = regexp.MustCompile(`(?i)href\s*=\s*["']([^"']+)["']`)
+	// eqslSyncMu 串行化总同步：上传 + 拉收件箱 + 导入一整套要跑几十秒，
+	// 连点两下会让同一批 QSO 传两遍、收件箱也下两遍。
+	eqslSyncMu sync.Mutex
+)
+
+// eqslSyncResult 是"总同步"按钮的返回形状：上传那一半字段原样带上，
+// 再叠加 InBox 导入的计数。JSON 是扁平的，前端直接读。
+type eqslSyncResult struct {
+	eqslUploadResult
+	Imported  int `json:"imported"`
+	Updated   int `json:"updated"`
+	Skipped   int `json:"skipped"`
+	Failed    int `json:"failed"`
+	Unmatched int `json:"unmatched"`
+}
+
+// SyncEqsl 一次跑完"上传未发送的 QSO + 拉 InBox 确认 + 导入"。
+// 失败一律 422：和上传一样，401 会被前端当成登录过期直接清会话。
+func (h *SettingsHandler) SyncEqsl(c *gin.Context) {
+	user := strings.TrimSpace(h.getSetting(eqslKeyUsername))
+	pass := h.getSetting(eqslKeyPassword)
+	since := strings.TrimSpace(h.getSetting(eqslKeySince))
+	if user == "" || pass == "" {
+		response.Fail(c, 422, "请先配置 eQSL 账号密码")
+		return
+	}
+	if !eqslSyncMu.TryLock() {
+		response.Fail(c, 409, "eQSL 同步正在进行中，请稍后再试")
+		return
+	}
+	defer eqslSyncMu.Unlock()
+
+	result, err := syncEqsl(h.db, user, pass, since)
+	if err != nil {
+		response.Fail(c, 422, redactSecret(err.Error(), pass))
+		return
+	}
+	response.OK(c, result)
+}
+
+// syncEqsl 先上传再拉收件箱。
+//
+// 顺序不能反：先把本地新通联推上去，同一轮里就能带回它们的确认，
+// 用户点一次按钮就能看到完整结果。上传失败时直接返回，不拉收件箱——
+// 账号或网络有问题时拉也是白拉，还会多一次密码过网络的往返。
+func syncEqsl(db *gorm.DB, user, pass, since string) (eqslSyncResult, error) {
+	var result eqslSyncResult
+	settings := &SettingsHandler{db: db}
+
+	up, err := uploadEqsl(db, user, pass, since)
+	result.eqslUploadResult = up
+	if err != nil {
+		return result, err
+	}
+	// 上传"部分被拒"时 uploadEqsl 也返回 nil，警告已经在 up.Warnings 里，
+	// 继续拉收件箱不冲突：确认和上传是两件独立的事。
+
+	sinceLast := strings.TrimSpace(settings.getSetting(eqslKeyLastSyncAt))
+	adif, err := fetchEqslInbox(user, pass, since, sinceLast)
+	if err != nil {
+		// 收件箱没拉成就不动水位，下次还能从上次成功的位置补上。
+		return result, err
+	}
+	imported, err := importADIFWithOptions(db, adif, adifImportOptions{Eqsl: true})
+	if err != nil {
+		return result, err
+	}
+	result.Imported = imported.Imported
+	result.Updated = imported.Updated
+	result.Skipped = imported.Skipped
+	result.Failed = imported.Failed
+	result.Unmatched = imported.Unmatched
+
+	// 导入跑完（哪怕全都没匹配上）才记水位：unmatched 是对方视角里有、
+	// 本地没有的通联，属于正常结果，不该让下次重复拉同一份文件。
+	settings.setSetting(eqslKeyLastSyncAt, cstNow().Format(cstLayout))
+	return result, nil
+}
+
+// fetchEqslInbox 取索引页 -> 挑安全的下载链接 -> 立刻下载 ADIF。
+func fetchEqslInbox(user, pass, since, lastSync string) ([]byte, error) {
+	fail := func(err error) ([]byte, error) {
+		return nil, errors.New(redactSecret(err.Error(), pass))
+	}
+	base, err := url.Parse(eqslInboxEndpoint)
+	if err != nil || base.Host == "" {
+		return fail(errors.New("eQSL 收件箱地址无效"))
+	}
+
+	q := url.Values{}
+	q.Set("UserName", user)
+	q.Set("Password", pass)
+	if rcvd := eqslRcvdSince(since, lastSync); rcvd != "" {
+		q.Set("RcvdSince", rcvd)
+	}
+	indexURL := *base
+	indexURL.RawQuery = q.Encode()
+
+	page, err := eqslInboxGet(indexURL.String(), eqslInboxMaxBody, "eQSL 返回的收件箱页面过大")
+	if err != nil {
+		return fail(err)
+	}
+	if !strings.Contains(strings.ToLower(string(page)), eqslInboxMarker) {
+		// 没有新卡时 eQSL 不回生成页，而是 "There were 0 records" / "no QSLs"：
+		// 这不是错误，当成空文件交给导入器，水位照常推进。
+		if eqslInboxEmpty(page) {
+			return []byte(eqslEmptyInboxADIF), nil
+		}
+		return fail(errors.New("eQSL 收件箱返回了无法识别的页面（可能账号密码不对，或站点维护中）"))
+	}
+
+	link, err := pickEqslInboxLink(page, base)
+	if err != nil {
+		return fail(err)
+	}
+	// 文件只保留几小时：拿到链接马上二次下载。
+	adif, err := eqslInboxGet(link.String(), eqslInboxAdifMax,
+		"eQSL 返回的 ADIF 超过 32MB，请把起始日期调近一些后分段同步")
+	if err != nil {
+		return fail(err)
+	}
+	if !looksLikeADIF(adif) {
+		return fail(errors.New("eQSL 返回的文件不是有效的 ADIF（缺少 <EOH>/<EOR>），请稍后再试"))
+	}
+	return adif, nil
+}
+
+// eqslRcvdSince 算 RcvdSince：优先用上次同步成功的时间（减 1 小时容错，
+// eQSL 的记录时间有几分钟到几十分钟的延迟），否则退回配置里的起始日期。
+// 都没有就不带这个参数，eQSL 会返回全部记录，重复的靠导入器去重吃掉。
+//
+// 时区：eqsl_last_sync_at / eqsl_since 都是东八区墙钟，eQSL 按 UTC 理解 RcvdSince，
+// 所以必须换算成 UTC 再格式化。按 CST 直接发出去会让水位比真实时间晚 8 小时，
+// 最近几个小时的确认一直被跳过；反向（UTC 偏早）只是多拉一点，去重会吃掉。
+func eqslRcvdSince(since, lastSync string) string {
+	lastSync = strings.TrimSpace(lastSync)
+	if lastSync != "" {
+		// 存量数据里可能是 cstLayout，也可能是手填的分钟精度，两种都认。
+		for _, layout := range []string{cstLayout, "2006-01-02 15:04"} {
+			if t, err := time.ParseInLocation(layout, lastSync, cstZone); err == nil {
+				return t.Add(-time.Hour).UTC().Format(eqslInboxSinceLayout)
+			}
+		}
+	}
+	since = strings.TrimSpace(since)
+	if since != "" {
+		if t, err := time.ParseInLocation("2006-01-02", since, cstZone); err == nil {
+			// 起始日期是 CST 当天 00:00，折成 UTC 就是前一天 16:00。
+			// 用完整时刻而不是只取 UTC 日期：只取日期会再往前丢 16 小时，
+			// 拉回来的全是重复记录，白占带宽。
+			return t.UTC().Format(eqslInboxSinceLayout)
+		}
+	}
+	return ""
+}
+
+// eqslInboxEmpty 判断没有 marker 的页面是不是"这次没有新确认"。
+// 只看纯文本（去标签、小写），避免被 HTML 属性里的字样误导。
+func eqslInboxEmpty(page []byte) bool {
+	plain := strings.ToLower(stripTags(string(page)))
+	for _, marker := range []string{"no qsl", "no records", "0 records"} {
+		if strings.Contains(plain, marker) {
+			return true
+		}
+	}
+	return false
+}
+
+// eqslInboxGet 发一次 GET 并返回原始内容。
+// 和 PR2 的上传保持同一套：90s 超时、同 host 重定向 ≤5、401/403 说成账号密码错。
+func eqslInboxGet(rawURL string, limit int64, tooBig string) ([]byte, error) {
+	req, err := http.NewRequest(http.MethodGet, rawURL, nil)
+	if err != nil {
+		return nil, errors.New("无法连接 eQSL")
+	}
+	req.Header.Set("User-Agent", "qsl-management/eqsl-sync")
+	req.Header.Set("Accept", "text/html, text/plain, */*")
+
+	client := &http.Client{
+		Timeout: eqslTimeout,
+		CheckRedirect: func(next *http.Request, via []*http.Request) error {
+			if len(via) >= 5 || next.URL.Host != via[0].URL.Host {
+				return errors.New("redirect")
+			}
+			return nil
+		},
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, classifyEqslNetErr(err)
+	}
+	defer resp.Body.Close()
+
+	body, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
+	if err != nil {
+		return nil, errors.New("读取 eQSL 响应失败")
+	}
+	if int64(len(body)) > limit {
+		return nil, errors.New(tooBig)
+	}
+	if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
+		return nil, errors.New("eQSL 用户名或密码不正确")
+	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return nil, fmt.Errorf("eQSL 暂时不可用（HTTP %d）", resp.StatusCode)
+	}
+	return body, nil
+}
+
+// pickEqslInboxLink 从索引页里挑一个可下载的链接，优先 .adi。
+// 页面里还会有一堆导航链接，全部按 eqslInboxLinkSafe 过滤掉。
+func pickEqslInboxLink(page []byte, base *url.URL) (*url.URL, error) {
+	var firstPick, firstAdi *url.URL
+	sawLink := false
+	for _, m := range eqslInboxLinkRe.FindAllSubmatch(page, -1) {
+		raw := strings.TrimSpace(html.UnescapeString(string(m[1])))
+		if raw == "" {
+			continue
+		}
+		ref, err := url.Parse(raw)
+		if err != nil {
+			continue
+		}
+		sawLink = true
+		abs := base.ResolveReference(ref)
+		if !eqslInboxLinkSafe(abs, base) {
+			continue
+		}
+		if strings.HasSuffix(strings.ToLower(abs.Path), ".adi") {
+			if firstAdi == nil {
+				firstAdi = abs
+			}
+			continue
+		}
+		if firstPick == nil {
+			firstPick = abs
+		}
+	}
+	switch {
+	case firstAdi != nil:
+		return firstAdi, nil
+	case firstPick != nil:
+		return firstPick, nil
+	case sawLink:
+		return nil, errors.New("eQSL 收件箱里的下载链接不安全，已中止下载")
+	default:
+		return nil, errors.New("eQSL 收件箱里没有可下载的 ADIF 链接（可能还没有新的确认）")
+	}
+}
+
+// eqslInboxLinkSafe 判断下载链接能不能跟。
+//
+//  1. 只认 http/https；
+//  2. 路径必须落在 /DownloadedFiles/ 或 /qslcard/DownloadedFiles/（大小写不敏感）；
+//  3. host 只认 eqsl.cc / www.eqsl.cc，且必须 https——生产索引页本身就是 https；
+//  4. 与索引页同源（scheme+host 完全一致）也放行：本地自建镜像和测试服务器
+//     的索引页是 http，链接只能是同源的 http。生产端点是 https，
+//     所以这条在生产里等价于"https 同站"。
+func eqslInboxLinkSafe(u, base *url.URL) bool {
+	if u == nil {
+		return false
+	}
+	scheme := strings.ToLower(u.Scheme)
+	if scheme != "http" && scheme != "https" {
+		return false
+	}
+	host := strings.ToLower(u.Hostname())
+	if host == "" {
+		return false
+	}
+	path := strings.ToLower(u.Path)
+	if !strings.HasPrefix(path, "/downloadedfiles/") &&
+		!strings.HasPrefix(path, "/qslcard/downloadedfiles/") {
+		return false
+	}
+	if strings.EqualFold(u.Scheme, base.Scheme) && strings.EqualFold(u.Host, base.Host) {
+		return true
+	}
+	if scheme != "https" {
+		return false
+	}
+	return host == "eqsl.cc" || host == "www.eqsl.cc"
 }
