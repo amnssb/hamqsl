@@ -3,7 +3,7 @@
     <div class="page-heading">
       <div>
         <h1>通联日志</h1>
-        <p>记下每一次通联。标准 ADIF 和 LoTW 导出的 .adi 都可以整份导入；重复的会跳过，LoTW 已确认的会打上标记。</p>
+        <p>记下每一次通联。标准 ADIF、LoTW 与 eQSL 导出的 .adi 都可以整份导入；重复的会跳过，已确认的会打上标记。</p>
       </div>
       <div class="page-actions">
         <el-button @click="importDialog = true">导入 ADIF</el-button>
@@ -24,6 +24,12 @@
         </el-form-item>
         <el-form-item label="LoTW">
           <el-select v-model="query.lotw_qsl" placeholder="全部" clearable @change="loadData">
+            <el-option label="已确认" value="yes" />
+            <el-option label="未确认" value="no" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="eQSL">
+          <el-select v-model="query.eqsl_qsl" placeholder="全部" clearable @change="loadData">
             <el-option label="已确认" value="yes" />
             <el-option label="未确认" value="no" />
           </el-select>
@@ -91,6 +97,16 @@
             <span v-else class="lotw-empty">—</span>
           </template>
         </el-table-column>
+        <el-table-column label="eQSL" width="126" align="center">
+          <template #default="{ row }">
+            <template v-if="row.eqsl_qsl_rcvd">
+              <el-tag type="success" size="small">已确认</el-tag>
+              <div v-if="row.eqsl_qsl_date" class="mono-val lotw-date">{{ row.eqsl_qsl_date }}</div>
+              <el-tag v-if="row.eqsl_ag" size="small" effect="plain" class="eqsl-ag">AG</el-tag>
+            </template>
+            <span v-else class="lotw-empty">—</span>
+          </template>
+        </el-table-column>
         <el-table-column label="建卡" width="70" align="center">
           <template #default="{ row }">
             <el-tag :type="row.has_card ? 'success' : 'info'" size="small">{{ row.has_card ? '是' : '否' }}</el-tag>
@@ -114,6 +130,10 @@
         </template>
         <template #card-lotw_qsl_rcvd="{ row }">
           <el-tag v-if="row.lotw_qsl_rcvd" type="success" size="small">已确认{{ row.lotw_qsl_date ? ' ' + row.lotw_qsl_date : '' }}</el-tag>
+          <span v-else>—</span>
+        </template>
+        <template #card-eqsl_qsl_rcvd="{ row }">
+          <el-tag v-if="row.eqsl_qsl_rcvd" type="success" size="small">已确认{{ row.eqsl_qsl_date ? ' ' + row.eqsl_qsl_date : '' }}</el-tag>
           <span v-else>—</span>
         </template>
         <template #card-has_card="{ row }">
@@ -197,6 +217,7 @@
       <el-alert type="info" :closable="false" style="margin-bottom:16px;">
         支持标准 ADIF 和 LoTW 导出的 .adi / .adif，5MB 以内。按「呼号 + 日期 + 频率 + 模式」去重。
         LoTW 文件的日期时间按 UTC 换算成 UTC+8；已在库里的记录若显示已确认，只更新确认状态。
+        eQSL 导出的 ADIF 会更新 eQSL 确认状态。
       </el-alert>
       <el-upload drag accept=".adi,.adif,.txt" :show-file-list="false" :http-request="handleImport">
         <el-icon :size="40" style="color:var(--qsl-muted);"><UploadFilled /></el-icon>
@@ -225,6 +246,7 @@ const qsoFields = [
   { prop: 'freq', label: '频率' },
   { prop: 'mode', label: '模式' },
   { prop: 'lotw_qsl_rcvd', label: 'LoTW' },
+  { prop: 'eqsl_qsl_rcvd', label: 'eQSL' },
   { prop: 'has_card', label: '建卡' },
 ]
 
@@ -236,7 +258,7 @@ const dialogVisible = ref(false)
 const isEdit = ref(false)
 const editId = ref(null)
 
-const query = reactive({ call_sign: '', scene_type: '', lotw_qsl: '', page: 1, size: 20 })
+const query = reactive({ call_sign: '', scene_type: '', lotw_qsl: '', eqsl_qsl: '', page: 1, size: 20 })
 const defaultForm = {
   scene_type: 'QSO', date: '', time: '', timezone: 'UTC+8', freq: '', band: '', mode: '',
   my_rig: '', my_rig_mode: '', my_rig_ant: '', my_rig_pwr: '', my_qth: '', operator: '',
@@ -317,5 +339,8 @@ onMounted(loadData)
 }
 .lotw-empty {
   color: var(--qsl-muted);
+}
+.eqsl-ag {
+  margin-top: 3px;
 }
 </style>

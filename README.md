@@ -39,7 +39,7 @@
 - **本台资料** - 本台呼号和中英文名称，对外展示页用这三项。回寄地址不在这里，在「我的地址」
 - 卡片版本管理（支持图片上传与缩略图）
 - **我的地址** - 维护多条自己的回寄地址，可多选发送到申请人邮箱
-- 设置页：站点名称/站点地址/通知邮箱（新申请实时邮件提醒）、SMTP 邮件配置（真实发送的 HTML 测试邮件，密码留空不覆盖）、**数据备份导出**（全库 JSON，敏感配置剔除）、账号安全（修改密码）
+- 设置页：站点名称/站点地址/通知邮箱（新申请实时邮件提醒）、SMTP 邮件配置（真实发送的 HTML 测试邮件，密码留空不覆盖）、**eQSL 同步**（Outbox 上传 + InBox 确认）、**数据备份导出**（全库 JSON，敏感配置剔除）、账号安全（修改密码）
 - 时间显示：所有入库时间统一 **UTC+8**，页面展示精确到分钟
 
 > 已移除的界面：卡片局管理、本台设备、本台通信地址、快递100 API 配置（相关后端接口保留以兼容数据）。回寄地址在「我的地址」。
@@ -58,6 +58,19 @@ LoTW（ARRL Logbook of the World）导出的就是 ADIF。后台「通联日志 
 也可以在「设置 → LoTW 同步」里保存用户名和密码，点「从 LoTW 同步」。密码保存后接口不再回显，留空表示不修改，全库备份会把这一项清空（恢复时保留库里现有密码，和 SMTP 授权码同一套）。起始日期留空则从 1930-01-01 起全量拉取；填了日期就按 LoTW 收到记录的时间过滤（已确认用 `qso_qslsince`，未确认用 `qso_qsorxsince`）。同步只读 `lotwreport.adi`，不会用 TQSL 上传。账号密码错误、超时会返回明确提示。
 
 公开首页 `/api/public/stats` 的 `qso` 和对外展示的通联计数都是通联日志的行数。这两个接口不返回 LoTW 账号。
+
+### 从 eQSL.cc 同步电子卡确认
+
+eQSL.cc 是另一条常用的电子卡通道，和 LoTW 互补：LoTW 攒奖项，eQSL 收带卡片图的确认。**eQSL 不参与 DXCC 计数**，这里的状态只用于电子卡确认和 eAwards。
+
+1. 打开后台「设置 → eQSL 同步」，保存 eQSL 呼号和密码（密码保存后不回显，留空表示不修改，全库备份会剔除它）。
+2. 点「上传未发送」把本地 QSO 推到 eQSL Outbox；或直接点「同步（上传+接收）」一次完成上传和拉取。
+3. 拉取走 `DownloadInBox.cfm`，只跟 eQSL 官方域名的下载链接；ADIF 里的时间是 UTC，入库时换算成 UTC+8。
+4. 匹配键是 呼号+日期+频率+模式；InBox 不输出频率时回退到 呼号+日期+波段+模式。**只更新已有 QSO，不新建**：InBox 是对方视角的记录，不能直接当成本地日志。
+5. `EQSL_QSL_RCVD=Y` 或 `EQSL_QSLRDATE` 非空即确认；已确认不会被未确认副本打回去，日期只在原来为空时补。确认后通联日志的「eQSL」列显示徽标和日期，列表支持 `eqsl_qsl=yes|no` 筛选。
+6. 起始日期留空表示从最早记录开始；每次同步成功会把水位记到 `eqsl_last_sync_at`，下次按 UTC 增量拉取。没有新卡时按 0 条成功处理，不会报错。
+
+更细的接口、匹配规则、限制和排错见 [docs/eqsl.md](docs/eqsl.md)。
 
 ### 插件系统
 
@@ -167,7 +180,7 @@ npm run dev
 | 认证 | POST /api/auth/login，GET /api/auth/me，POST /api/auth/refresh（刷新令牌续期），POST /api/auth/change-password |
 | 插件 | GET /api/plugins（列表），POST /api/plugins/:name/enable、:name/disable（即时生效）；功能插件路由挂 /api/ext/<name>/...；展示插件另有 GET /api/ext/showcase/embed（登录后取贴到 QRZ / 博客的 HTML） |
 | 总览 | GET /api/dashboard/summary |
-| 通联 | GET/POST /api/qso-records（列表可加 `has_card=true\|false`、`lotw_qsl=yes\|no`），GET/PUT/DELETE /api/qso-records/:id，POST /api/qso-records/import（ADIF / LoTW 导入，返回 imported / updated / skipped / failed） |
+| 通联 | GET/POST /api/qso-records（列表可加 `has_card=true\|false`、`lotw_qsl=yes\|no`、`eqsl_qsl=yes\|no`），GET/PUT/DELETE /api/qso-records/:id，POST /api/qso-records/import（ADIF / LoTW / eQSL 导入，返回 imported / updated / skipped / failed / unmatched） |
 | 卡片 | GET/POST /api/card-records，GET/PUT/DELETE /api/card-records/:id（PUT 只接受非流程字段，`flow_status` / `card_sent` 等必须走流程端点） |
 | 卡片流程 | POST /api/card-records/:id/issue, :id/sent, :id/received, :id/resend，POST /api/card-records/:id/return-toggle（按卡开启回寄）、:id/return-receive（确认收到回寄 → 自动生成收卡记录），POST /api/card-records/from-qso（通联换卡） |
 | 快递 | GET/POST /api/card-records/:id/tracking，POST /api/card-records/batch-tracking-update |
@@ -178,12 +191,12 @@ npm run dev
 | 收卡 | GET/POST /api/receive-records |
 | 地址 | GET/POST/PUT/DELETE /api/address/book，/api/address/bureaus |
 | 本台 | GET/POST/PUT /api/station/profile，GET/POST/PUT /api/station/cards，GET/POST /api/station/equipments |
-| 设置 | GET/POST /api/settings/smtp，POST /api/settings/smtp/test，GET/POST /api/settings/tracking，GET/POST /api/settings/site，GET/POST /api/settings/lotw，POST /api/settings/lotw/sync（LoTW 密码不回显） |
+| 设置 | GET/POST /api/settings/smtp，POST /api/settings/smtp/test，GET/POST /api/settings/tracking，GET/POST /api/settings/site，GET/POST /api/settings/lotw，POST /api/settings/lotw/sync（LoTW 密码不回显），GET/POST /api/settings/eqsl，POST /api/settings/eqsl/upload，POST /api/settings/eqsl/sync（eQSL 密码不回显） |
 
 ## E2E 验证
 
-`scripts/e2e_verify.ps1`（需先启动后端与前端，Windows PowerShell），**126 项检查全部通过**，覆盖：
-登录（含双令牌签发）、三场景申请（含负例与 EYEBALL 细分类型）、场景筛选、审核+审核人、拒绝（含原因与防重复）、随机编号建卡、卡片流程、公开查询回归、确认收件、SWL/EYEBALL 映射、换卡进度接口、图片上传（含静态访问与负例）、已删接口 404、追踪未找到 404、修改密码负例、站点设置（公告栏/回寄地址，测试后恢复原值）、QSO 序列单调性、ADIF 导入与去重、SWL 反寄全流程、发送我的地址、通联换卡、**回寄闭环（按卡开启 → 对方登记回寄 → 后台确认收到 → 自动收卡记录）**、测试邮件守卫、**数据备份导出与导入回灌**、**插件系统（列表/未认证 401/默认全禁用/主题启停即时生效/功能路由守卫 404/未知插件 404/展示接口启停与徽章）**。
+`scripts/e2e_verify.ps1`（需先启动后端与前端，Windows PowerShell），**130+ 项检查**，覆盖：
+登录（含双令牌签发）、三场景申请（含负例与 EYEBALL 细分类型）、场景筛选、审核+审核人、拒绝（含原因与防重复）、随机编号建卡、卡片流程、公开查询回归、确认收件、SWL/EYEBALL 映射、换卡进度接口、图片上传（含静态访问与负例）、已删接口 404、追踪未找到 404、修改密码负例、站点设置（公告栏/回寄地址，测试后恢复原值）、QSO 序列单调性、ADIF 导入与去重、SWL 反寄全流程、发送我的地址、通联换卡、**回寄闭环（按卡开启 → 对方登记回寄 → 后台确认收到 → 自动收卡记录）**、测试邮件守卫、**数据备份导出与导入回灌**、**插件系统（列表/未认证 401/默认全禁用/主题启停即时生效/功能路由守卫 404/未知插件 404/展示接口启停与徽章）**、**eQSL 设置/密码不回显/无密码同步 422（不请求真实 eQSL）**。
 
 ```powershell
 & ./scripts/e2e_verify.ps1

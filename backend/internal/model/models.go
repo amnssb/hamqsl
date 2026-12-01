@@ -135,10 +135,17 @@ type QsoRecord struct {
 	HasCard   bool   `gorm:"default:false" json:"has_card"`
 	// LoTW 确认。导入时 LOTW_QSL_RCVD=Y，或 LoTW 自己导出的文件里 QSL_RCVD=Y，写成真。
 	// 已确认的记录再次导入未确认的副本时保持真，确认日期只在原来为空时补上。
-	LotwQslRcvd bool      `gorm:"default:false;index" json:"lotw_qsl_rcvd"`
-	LotwQslDate string    `gorm:"size:10" json:"lotw_qsl_date"`
-	CreatedAt   time.Time `json:"created_at"`
-	UpdatedAt   time.Time `json:"updated_at"`
+	LotwQslRcvd bool   `gorm:"default:false;index" json:"lotw_qsl_rcvd"`
+	LotwQslDate string `gorm:"size:10" json:"lotw_qsl_date"`
+	// eQSL 电子卡。InBox 导入时 EQSL_QSL_RCVD=Y/V/1 或 EQSL_QSLRDATE 非空即视为已确认；
+	// 已确认记录再导入未确认副本时保持真，确认日期只在原来为空时补上。
+	EqslQslSent  bool      `gorm:"default:false;index" json:"eqsl_qsl_sent"`
+	EqslQslSDate string    `gorm:"size:10" json:"eqsl_qsl_sdate"`
+	EqslQslRcvd  bool      `gorm:"default:false;index" json:"eqsl_qsl_rcvd"`
+	EqslQslDate  string    `gorm:"size:10" json:"eqsl_qsl_date"`
+	EqslAg       bool      `gorm:"default:false" json:"eqsl_ag"`
+	CreatedAt    time.Time `json:"created_at"`
+	UpdatedAt    time.Time `json:"updated_at"`
 }
 
 type CardRecord struct {

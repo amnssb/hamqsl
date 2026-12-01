@@ -24,12 +24,14 @@ type adifDoc struct {
 	Records   []adifRecord
 }
 
-// adifImportResult 区分四种结局，调用方直接作为 JSON 返回。
+// adifImportResult 区分五种结局，调用方直接作为 JSON 返回。
+// Unmatched 只在只更新模式（eQSL InBox）出现：库里没有对应 QSO，又没有新建。
 type adifImportResult struct {
-	Imported int `json:"imported"`
-	Updated  int `json:"updated"`
-	Skipped  int `json:"skipped"`
-	Failed   int `json:"failed"`
+	Imported  int `json:"imported"`
+	Updated   int `json:"updated"`
+	Skipped   int `json:"skipped"`
+	Failed    int `json:"failed"`
+	Unmatched int `json:"unmatched"`
 }
 
 func (r adifImportResult) add(o adifImportResult) adifImportResult {
@@ -37,6 +39,7 @@ func (r adifImportResult) add(o adifImportResult) adifImportResult {
 	r.Updated += o.Updated
 	r.Skipped += o.Skipped
 	r.Failed += o.Failed
+	r.Unmatched += o.Unmatched
 	return r
 }
 
@@ -309,19 +312,26 @@ func programIsLotw(id string) bool {
 	return strings.Contains(id, "LOTW")
 }
 
-// adifClockIsUTC 整份文件按 UTC 换算。LoTW 下载的 PROGRAMID 是 LoTW；
-// 日志软件导出的文件则靠 LOTW_* / APP_LoTW_* 字段认出来。
+func programIsEqsl(id string) bool {
+	id = strings.ToUpper(strings.TrimSpace(id))
+	return strings.Contains(id, "EQSL")
+}
+
+// adifClockIsUTC 整份文件按 UTC 换算。LoTW / eQSL 下载的文件都是 UTC；
+// eQSL InBox 的 PROGRAMID 通常是 eQSL.cc DownloadInBox，字段是 EQSL_* 一组。
+// 日志软件导出的文件靠 LOTW_* / APP_LOTW_* / EQSL_* / APP_EQSL_* 字段认出来。
 // 认出来之后整份一起换算，避免同一份文件里有的记录平移 8 小时、有的不平移。
 func adifClockIsUTC(doc adifDoc) bool {
-	if programIsLotw(doc.ProgramID) {
+	if programIsLotw(doc.ProgramID) || programIsEqsl(doc.ProgramID) {
 		return true
 	}
 	for _, rec := range doc.Records {
-		if programIsLotw(rec["PROGRAMID"]) {
+		if programIsLotw(rec["PROGRAMID"]) || programIsEqsl(rec["PROGRAMID"]) {
 			return true
 		}
 		for k := range rec {
-			if strings.HasPrefix(k, "LOTW_") || strings.HasPrefix(k, "APP_LOTW_") {
+			if strings.HasPrefix(k, "LOTW_") || strings.HasPrefix(k, "APP_LOTW_") ||
+				strings.HasPrefix(k, "EQSL_") || strings.HasPrefix(k, "APP_EQSL_") {
 				return true
 			}
 		}
@@ -336,6 +346,26 @@ func lotwProgramFile(doc adifDoc) bool {
 	for _, rec := range doc.Records {
 		if programIsLotw(rec["PROGRAMID"]) {
 			return true
+		}
+	}
+	return false
+}
+
+// eqslProgramFile 认整份文件是不是 eQSL：PROGRAMID 含 eQSL，
+// 或任意一条记录带 EQSL_* / APP_EQSL_* 字段。InBox 官方导出的
+// PROGRAMID 是 eQSL.cc DownloadInBox；日志软件导出的确认也是同一组字段。
+func eqslProgramFile(doc adifDoc) bool {
+	if programIsEqsl(doc.ProgramID) {
+		return true
+	}
+	for _, rec := range doc.Records {
+		if programIsEqsl(rec["PROGRAMID"]) {
+			return true
+		}
+		for k := range rec {
+			if strings.HasPrefix(k, "EQSL_") || strings.HasPrefix(k, "APP_EQSL_") {
+				return true
+			}
 		}
 	}
 	return false
@@ -375,6 +405,57 @@ func lotwQslDate(rec adifRecord) string {
 		}
 	}
 	return ""
+}
+
+// eqslConfirm 判断这条 eQSL 是否已确认，并给出确认日期（YYYY-MM-DD，可空）。
+// InBox 用 EQSL_QSL_RCVD=Y/V/1 表示已确认，EQSL_QSLRDATE 非空也算。
+// QSL_RCVD / QSL_SENT_VIA=E 是 LoTW 或纸质卡的启发式，不能当 eQSL 确认。
+func eqslConfirm(rec adifRecord) (bool, string) {
+	switch strings.ToUpper(strings.TrimSpace(rec["EQSL_QSL_RCVD"])) {
+	case "Y", "V", "1":
+		return true, eqslQslDate(rec)
+	case "N", "I", "R":
+		return false, ""
+	}
+	if strings.TrimSpace(rec["EQSL_QSLRDATE"]) != "" {
+		return true, eqslQslDate(rec)
+	}
+	return false, ""
+}
+
+func eqslQslDate(rec adifRecord) string {
+	if d, ok := parseADIFDate(rec["EQSL_QSLRDATE"]); ok {
+		return d
+	}
+	return ""
+}
+
+// eqslAG 只认 EQSL_AG=Y（AG 会员确认）。其他值都按「不是 AG」处理。
+func eqslAG(rec adifRecord) bool {
+	return strings.EqualFold(strings.TrimSpace(rec["EQSL_AG"]), "Y")
+}
+
+// eqslIsSWL APP_EQSL_SWL=Y 是收听报告，对方并没有和我双向通联，整条跳过。
+func eqslIsSWL(rec adifRecord) bool {
+	return strings.EqualFold(strings.TrimSpace(rec["APP_EQSL_SWL"]), "Y")
+}
+
+// adifMinuteGap 两个时刻相差几分钟；任一方没有时刻时返回 false。
+// 跨零点按最近的同一天算：同一条 QSO 的两份记录不会真的差 12 小时。
+func adifMinuteGap(a, b string) (int, bool) {
+	h1, m1, ok1 := parseADIFClock(a)
+	h2, m2, ok2 := parseADIFClock(b)
+	if !ok1 || !ok2 {
+		return 0, false
+	}
+	diff := (h1*60 + m1) - (h2*60 + m2)
+	if diff < 0 {
+		diff = -diff
+	}
+	if diff > 720 {
+		diff = 1440 - diff
+	}
+	return diff, true
 }
 
 // isIgnorableADIF 文件尾的 APP_LoTW_EOF 之类没有呼号和日期，不能算解析失败。
@@ -430,13 +511,17 @@ func lotwExtraRemarks(rec adifRecord, qth, mode string) string {
 	return strings.Join(parts, " · ")
 }
 
-// qsoKey 是 ADIF 去重用的四元组：呼号 + 日期 + 频率 + 模式。
+// qsoKey 是 ADIF 去重用的键：呼号 + 日期 + 频率 + 模式。
 // 空频率/空模式与数据库里的 NULL 算同一条。时间、频段参与展示，不参与去重，
 // 和原来的导入规则一致，这样手填日志和 LoTW 记录对得上。
+// eQSL InBox 没有 FREQ 时改用 呼号 + 日期 + 波段 + 模式，见 makeQsoBandKey。
 type qsoKey struct {
 	call string
 	date string
 	freq string
+	// band 只在 eQSL 回退匹配时用：InBox 不输出 FREQ，只能按 呼号+日期+波段+模式 找。
+	// 普通 ADIF / LoTW 的键把 band 留空，和以前完全一样。
+	band string
 	mode string
 }
 
@@ -449,10 +534,25 @@ func makeQsoKey(call, date, freq, mode string) qsoKey {
 	}
 }
 
+func makeQsoBandKey(call, date, band, mode string) qsoKey {
+	return qsoKey{
+		call: strings.ToUpper(strings.TrimSpace(call)),
+		date: date,
+		band: canonicalBand(band),
+		mode: canonicalMode(mode),
+	}
+}
+
 type qsoHit struct {
 	ID          uint
+	Time        string
 	Confirmed   bool
 	ConfirmDate string
+	// eQSL 的确认状态必须单独存：LoTW 已确认不代表 eQSL 已确认，
+	// 两个来源互不覆盖，挑选候选时只看这一组字段。
+	EqslConfirmed bool
+	EqslDate      string
+	EqslAg        bool
 }
 
 func keepQsoHit(prev, next qsoHit) qsoHit {
@@ -477,9 +577,55 @@ func keepQsoHit(prev, next qsoHit) qsoHit {
 	return prev
 }
 
+// foldQsoHits 把同一键的多行折成一行。普通导入仍然只关心「有没有已确认的」，
+// 和原来 existingQsoKeys 直接折叠的结果一致。
+func foldQsoHits(hits []qsoHit) (qsoHit, bool) {
+	if len(hits) == 0 {
+		return qsoHit{}, false
+	}
+	out := hits[0]
+	for _, h := range hits[1:] {
+		out = keepQsoHit(out, h)
+	}
+	return out, true
+}
+
+// pickEqslHit 在同一个键的多条候选里挑一条来升级 eQSL 状态。
+// 候选是「eQSL 未确认、或确认日期为空、或这次带 AG 而记录还不是 AG」的行；
+// 优先 TIME_ON 与这条 eQSL 最接近（±10 分钟）的，其次第一条候选。
+// 没有任何候选时返回 false，调用方计 skipped，不重复计算。
+// 注意只看 eQSL 字段：LoTW 已确认的行仍然要能补上 eQSL 确认。
+func pickEqslHit(hits []qsoHit, clock string, incomingAG bool) (qsoHit, bool) {
+	best := -1
+	bestGap := 11 // 只用 <= 10 分钟的候选
+	fallback := -1
+	for i := range hits {
+		h := &hits[i]
+		if h.EqslConfirmed && h.EqslDate != "" && !(incomingAG && !h.EqslAg) {
+			continue
+		}
+		if fallback < 0 {
+			fallback = i
+		}
+		if gap, ok := adifMinuteGap(clock, h.Time); ok && gap <= 10 {
+			if best < 0 || gap < bestGap {
+				best, bestGap = i, gap
+			}
+		}
+	}
+	if best >= 0 {
+		return hits[best], true
+	}
+	if fallback >= 0 {
+		return hits[fallback], true
+	}
+	return qsoHit{}, false
+}
+
 // ImportADIF 导入 ADIF 通联日志（multipart 字段 file）。
 // 按 呼号+日期+频率+模式 去重；缺少呼号或日期的记录算解析失败。
-// LoTW 导出的 .adi 走同一入口：认得出 LoTW 时把 UTC 换算成 UTC+8，并写入确认状态。
+// LoTW / eQSL 导出的 .adi 走同一入口：认得出时把 UTC 换算成 UTC+8，并写入确认状态。
+// eQSL InBox 只升级已有记录，不新建 QSO。
 func (h *QsoHandler) ImportADIF(c *gin.Context) {
 	file, err := c.FormFile("file")
 	if err != nil {
@@ -515,6 +661,14 @@ type adifPending struct {
 	confirmed bool
 }
 
+// adifImportOptions 让不同来源共用一套解析，但保留各自的语义。
+// Eqsl：eQSL InBox，只更新已有 QSO，绝不新建；确认判定换成 EQSL_* 字段。
+// UpdateOnly：未匹配的记录计入 unmatched，不新建（eQSL 恒为真）。
+type adifImportOptions struct {
+	Eqsl       bool
+	UpdateOnly bool
+}
+
 // importADIF 把一份 ADIF 写进通联日志。
 //
 // 以前每条记录都是「查重 + 取一个号 + 插入」三次往返，一份几千条的竞赛日志
@@ -524,8 +678,19 @@ type adifPending struct {
 //  3. 已存在且这次显示已确认的，只更新确认状态
 //  4. 整批领号，再按 100 行一条 INSERT 写入
 func importADIF(db *gorm.DB, raw []byte) (adifImportResult, error) {
+	return importADIFWithOptions(db, raw, adifImportOptions{})
+}
+
+// importADIFWithOptions 是 importADIF 的可配置版本。eQSL InBox 只改确认字段，
+// 不写新行：InBox 是对方视角的记录，直接建行会把本地日志写出一堆并不存在的通联。
+func importADIFWithOptions(db *gorm.DB, raw []byte, opts adifImportOptions) (adifImportResult, error) {
 	var result adifImportResult
 	doc := parseADIFDoc(string(raw))
+	if eqslProgramFile(doc) {
+		opts.Eqsl = true
+	}
+	eqslFile := opts.Eqsl
+	updateOnly := eqslFile || opts.UpdateOnly
 	useUTC := adifClockIsUTC(doc)
 	lotwFile := lotwProgramFile(doc)
 
@@ -536,6 +701,11 @@ func importADIF(db *gorm.DB, raw []byte) (adifImportResult, error) {
 
 	for _, rec := range doc.Records {
 		if isIgnorableADIF(rec) {
+			continue
+		}
+		// eQSL 的 SWL 报告只是「我听到了你」，不是双向通联，不能碰本地日志
+		if eqslFile && eqslIsSWL(rec) {
+			result.Skipped++
 			continue
 		}
 		dateRaw, timeRaw := rec["QSO_DATE"], rec["TIME_ON"]
@@ -552,10 +722,17 @@ func importADIF(db *gorm.DB, raw []byte) (adifImportResult, error) {
 		}
 		mode := adifMode(rec)
 		freq := canonicalFreq(rec["FREQ"])
-		confirmed, qslDate := lotwConfirm(rec, lotwFile)
+		band := canonicalBand(rec["BAND"])
+		var confirmed bool
+		var qslDate string
+		if eqslFile {
+			confirmed, qslDate = eqslConfirm(rec)
+		} else {
+			confirmed, qslDate = lotwConfirm(rec, lotwFile)
+		}
 		qth := firstADIF(rec, "QTH", "GRIDSQUARE", "VUCC_GRIDS")
 		remarks := strings.TrimSpace(rec["COMMENT"])
-		if useUTC {
+		if useUTC && !eqslFile {
 			if extra := lotwExtraRemarks(rec, qth, mode); extra != "" {
 				if remarks != "" {
 					remarks += "\n"
@@ -564,21 +741,27 @@ func importADIF(db *gorm.DB, raw []byte) (adifImportResult, error) {
 			}
 		}
 		item := model.QsoRecord{
-			SceneType:   "QSO",
-			CallSign:    call,
-			Date:        date,
-			Time:        clock,
-			Timezone:    "UTC+8",
-			Freq:        freq,
-			Band:        canonicalBand(rec["BAND"]),
-			Mode:        mode,
-			RstSent:     rec["RST_SENT"],
-			RstRcvd:     rec["RST_RCVD"],
-			QTH:         qth,
-			MyQTH:       strings.TrimSpace(rec["MY_GRIDSQUARE"]),
-			Remarks:     remarks,
-			LotwQslRcvd: confirmed,
-			LotwQslDate: qslDate,
+			SceneType: "QSO",
+			CallSign:  call,
+			Date:      date,
+			Time:      clock,
+			Timezone:  "UTC+8",
+			Freq:      freq,
+			Band:      band,
+			Mode:      mode,
+			RstSent:   rec["RST_SENT"],
+			RstRcvd:   rec["RST_RCVD"],
+			QTH:       qth,
+			MyQTH:     strings.TrimSpace(rec["MY_GRIDSQUARE"]),
+			Remarks:   remarks,
+		}
+		if eqslFile {
+			item.EqslQslRcvd = confirmed
+			item.EqslQslDate = qslDate
+			item.EqslAg = eqslAG(rec)
+		} else {
+			item.LotwQslRcvd = confirmed
+			item.LotwQslDate = qslDate
 		}
 		// 对方操作员姓名：ADIF 标准是 NAME（对方姓名）；OPERATOR 在 ADIF 语义里
 		// 是本台操作员，日志软件常留空——NAME 优先，OPERATOR 回退
@@ -587,8 +770,26 @@ func importADIF(db *gorm.DB, raw []byte) (adifImportResult, error) {
 			item.Operator = rec["OPERATOR"]
 		}
 		key := makeQsoKey(call, date, freq, mode)
+		if eqslFile && freq == "" {
+			// InBox 只给 BAND，没有 FREQ；退回 呼号+日期+波段+模式
+			key = makeQsoBandKey(call, date, band, mode)
+		}
 		if prev, exists := kept[key]; exists {
 			result.Skipped++
+			if eqslFile {
+				// 文件内重复：确认状态只升不降，日期只在空时补
+				if confirmed {
+					prev.confirmed = true
+					prev.item.EqslQslRcvd = true
+				}
+				if prev.item.EqslQslDate == "" && qslDate != "" {
+					prev.item.EqslQslDate = qslDate
+				}
+				if item.EqslAg {
+					prev.item.EqslAg = true
+				}
+				continue
+			}
 			if confirmed && !prev.confirmed {
 				prev.item = item
 				prev.confirmed = true
@@ -613,12 +814,36 @@ func importADIF(db *gorm.DB, raw []byte) (adifImportResult, error) {
 
 	var fresh []model.QsoRecord
 	var updates []lotwUpdate
+	var eqslUpdates []eqslUpdate
 	for _, key := range order {
 		p := kept[key]
-		hit, exists := existing[key]
+		hits := existing[key]
+		if eqslFile {
+			// InBox 是对方视角的确认，只升级本地已有记录
+			if len(hits) == 0 {
+				result.Unmatched++
+				continue
+			}
+			hit, ok := pickEqslHit(hits, p.item.Time, p.item.EqslAg)
+			if !ok {
+				result.Skipped++
+				continue
+			}
+			eqslUpdates = append(eqslUpdates, eqslUpdate{
+				ID:        hit.ID,
+				Confirmed: p.confirmed,
+				Date:      p.item.EqslQslDate,
+				AG:        p.item.EqslAg,
+			})
+			continue
+		}
+		hit, exists := foldQsoHits(hits)
 		if !exists || hit.ID == 0 {
+			if updateOnly {
+				result.Unmatched++
+				continue
+			}
 			fresh = append(fresh, p.item)
-			existing[key] = qsoHit{}
 			continue
 		}
 		switch {
@@ -637,6 +862,13 @@ func importADIF(db *gorm.DB, raw []byte) (adifImportResult, error) {
 	}
 	result.Updated += n
 	result.Skipped += len(updates) - n
+
+	m, err := applyEqslUpdates(db, eqslUpdates)
+	if err != nil {
+		return result, err
+	}
+	result.Updated += m
+	result.Skipped += len(eqslUpdates) - m
 
 	if len(fresh) == 0 {
 		if result.Imported > 0 || result.Updated > 0 {
@@ -716,6 +948,65 @@ func applyLotwUpdates(db *gorm.DB, updates []lotwUpdate) (int, error) {
 	return changed, nil
 }
 
+type eqslUpdate struct {
+	ID        uint
+	Confirmed bool
+	Date      string
+	AG        bool
+}
+
+// applyEqslUpdates 只升不降：把确认标记从 false 升到 true，确认日期只在原来为空时补，
+// AG 标记从 false 升到 true。WHERE 里带条件，重复导入或并发不会把已确认打回去。
+func applyEqslUpdates(db *gorm.DB, updates []eqslUpdate) (int, error) {
+	if len(updates) == 0 {
+		return 0, nil
+	}
+	changed := 0
+	err := db.Transaction(func(tx *gorm.DB) error {
+		for _, u := range updates {
+			touched := false
+			if u.Confirmed {
+				fields := map[string]any{"eqsl_qsl_rcvd": true}
+				if u.Date != "" {
+					fields["eqsl_qsl_date"] = u.Date
+				}
+				if u.AG {
+					fields["eqsl_ag"] = true
+				}
+				res := tx.Model(&model.QsoRecord{}).
+					Where("id = ? AND (eqsl_qsl_rcvd = ? OR eqsl_qsl_date = '' OR eqsl_qsl_date IS NULL)", u.ID, false).
+					Updates(fields)
+				if res.Error != nil {
+					return res.Error
+				}
+				if res.RowsAffected > 0 {
+					touched = true
+				}
+			}
+			// 已经确认且已有日期时，只剩 AG 还能从 false 升成 true
+			if u.AG && !touched {
+				res := tx.Model(&model.QsoRecord{}).
+					Where("id = ? AND eqsl_ag = ?", u.ID, false).
+					Update("eqsl_ag", true)
+				if res.Error != nil {
+					return res.Error
+				}
+				if res.RowsAffected > 0 {
+					touched = true
+				}
+			}
+			if touched {
+				changed++
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return 0, err
+	}
+	return changed, nil
+}
+
 func mapKeys(m map[string]struct{}) []string {
 	out := make([]string, 0, len(m))
 	for k := range m {
@@ -726,8 +1017,10 @@ func mapKeys(m map[string]struct{}) []string {
 
 // existingQsoKeys 查出这批呼号+日期里已经在库中的去重键。
 // 日期不在文件里的旧日志不可能撞上，不必读出来。
-func existingQsoKeys(db *gorm.DB, calls, dates []string) (map[qsoKey]qsoHit, error) {
-	out := map[qsoKey]qsoHit{}
+// 每个键对应多条候选：eQSL InBox 同一天同一波段可能有多条通联，
+// 由 pickEqslHit 按 TIME_ON 挑一条来升级；普通导入用 foldQsoHits 折成一条。
+func existingQsoKeys(db *gorm.DB, calls, dates []string) (map[qsoKey][]qsoHit, error) {
+	out := map[qsoKey][]qsoHit{}
 	if len(calls) == 0 || len(dates) == 0 {
 		return out, nil
 	}
@@ -746,27 +1039,40 @@ func existingQsoKeys(db *gorm.DB, calls, dates []string) (map[qsoKey]qsoHit, err
 				ID          uint
 				CallSign    string
 				Date        string
+				Time        string
 				Freq        string
+				Band        string
 				Mode        string
 				LotwQslRcvd bool
 				LotwQslDate string
+				EqslQslRcvd bool
+				EqslQslDate string
+				EqslAg      bool
 			}
 			// COALESCE：老数据里频率/模式可能是 NULL，和空字符串算同一条（和以前的去重条件一致）。
 			err := db.Model(&model.QsoRecord{}).
-				Select("id, call_sign, date, COALESCE(freq, '') AS freq, COALESCE(mode, '') AS mode, lotw_qsl_rcvd, lotw_qsl_date").
+				Select("id, call_sign, date, COALESCE(time, '') AS time, COALESCE(freq, '') AS freq, COALESCE(band, '') AS band, COALESCE(mode, '') AS mode, lotw_qsl_rcvd, lotw_qsl_date, eqsl_qsl_rcvd, eqsl_qsl_date, eqsl_ag").
 				Where("call_sign IN ? AND date IN ?", calls[i:ce], dates[j:de]).
 				Find(&rows).Error
 			if err != nil {
 				return nil, err
 			}
 			for _, r := range rows {
-				key := makeQsoKey(r.CallSign, r.Date, r.Freq, r.Mode)
-				hit := qsoHit{ID: r.ID, Confirmed: r.LotwQslRcvd, ConfirmDate: r.LotwQslDate}
-				if prev, ok := out[key]; ok {
-					out[key] = keepQsoHit(prev, hit)
-					continue
+				hit := qsoHit{
+					ID:            r.ID,
+					Time:          r.Time,
+					Confirmed:     r.LotwQslRcvd,
+					ConfirmDate:   r.LotwQslDate,
+					EqslConfirmed: r.EqslQslRcvd,
+					EqslDate:      r.EqslQslDate,
+					EqslAg:        r.EqslAg,
 				}
-				out[key] = hit
+				key := makeQsoKey(r.CallSign, r.Date, r.Freq, r.Mode)
+				out[key] = append(out[key], hit)
+				// 波段键给 eQSL 回退匹配用；普通导入只查上面的频率键，行为不变。
+				if bandKey := makeQsoBandKey(r.CallSign, r.Date, r.Band, r.Mode); bandKey != key {
+					out[bandKey] = append(out[bandKey], hit)
+				}
 			}
 		}
 	}

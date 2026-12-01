@@ -94,9 +94,53 @@
     </el-card>
 
     <el-card style="margin-bottom:20px;">
+      <template #header>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+          <span>eQSL 同步</span>
+          <div>
+            <el-button :loading="uploadingEqsl" :disabled="!eqslForm.eqsl_username" @click="uploadEqsl">上传未发送</el-button>
+            <el-button :loading="syncingEqsl" :disabled="!eqslForm.eqsl_username" @click="syncEqsl">同步（上传+接收）</el-button>
+            <el-button type="primary" :loading="savingEqsl" @click="saveEqsl()">保存</el-button>
+          </div>
+        </div>
+      </template>
+      <el-alert type="info" :closable="false" style="margin-bottom:20px;">
+        电子卡确认（eQSL.cc）。这里拿到的是对方的电子卡确认，只用来标记「已确认」，不参与 DXCC 计数。
+        密码只保存在本机数据库里，保存后不再明文回显，全库备份也不会带上它。
+        起始日期留空则从最早的通联记录开始处理，填了日期只处理该日期之后的记录。
+        「上传未发送」把本地还没发给 eQSL 的记录推上去；「同步（上传+接收）」在上传之后再把对方的确认收回来。可能要一两分钟。
+      </el-alert>
+
+      <el-alert v-if="eqslWarnings.length" type="warning" closable style="margin-bottom:16px;" @close="eqslWarnings = []">
+        <template #title>本次同步有 {{ eqslWarnings.length }} 条提醒</template>
+        <div v-for="(w, i) in eqslWarnings.slice(0, 5)" :key="i" style="font-size:12.5px;line-height:1.7;">{{ w }}</div>
+        <div v-if="eqslWarnings.length > 5" style="font-size:12.5px;color:var(--qsl-muted);">……其余 {{ eqslWarnings.length - 5 }} 条略</div>
+      </el-alert>
+
+      <el-form label-width="120px" style="max-width:640px;">
+        <el-form-item label="呼号">
+          <el-input v-model="eqslForm.eqsl_username" placeholder="eQSL.cc 登录呼号" maxlength="64" />
+        </el-form-item>
+        <el-form-item label="密码">
+          <el-input v-model="eqslForm.eqsl_password" type="password" show-password autocomplete="new-password"
+            :placeholder="eqslForm.eqsl_password_set ? '留空保持不变' : 'eQSL 密码'" />
+        </el-form-item>
+        <el-form-item label="起始日期">
+          <el-date-picker v-model="eqslForm.eqsl_since" type="date" value-format="YYYY-MM-DD" placeholder="留空从最早记录开始" clearable style="width:100%" />
+        </el-form-item>
+        <el-form-item label="上次上传">
+          <span class="mono-val">{{ eqslForm.eqsl_last_upload_at ? formatTime(eqslForm.eqsl_last_upload_at) : '—' }}</span>
+        </el-form-item>
+        <el-form-item label="上次同步">
+          <span class="mono-val">{{ eqslForm.eqsl_last_sync_at ? formatTime(eqslForm.eqsl_last_sync_at) : '—' }}</span>
+        </el-form-item>
+      </el-form>
+    </el-card>
+
+    <el-card style="margin-bottom:20px;">
       <template #header><span>数据备份</span></template>
       <el-alert type="info" :closable="false" style="margin-bottom:16px;">
-        导出系统全部数据（台站、通联日志、卡片记录、地址簿、卡片局、线上换卡申请、收卡记录、系统设置等）为 JSON 文件；敏感配置（SMTP 密码、LoTW 密码）不包含在内。
+        导出系统全部数据（台站、通联日志、卡片记录、地址簿、卡片局、线上换卡申请、收卡记录、系统设置等）为 JSON 文件；敏感配置（SMTP 密码、LoTW 密码、eQSL 密码）不包含在内。
       </el-alert>
       <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;">
         <el-button type="primary" :loading="exporting" @click="handleExport">导出全部数据（JSON）</el-button>
@@ -104,7 +148,7 @@
 
       <el-divider content-position="left">导入恢复</el-divider>
       <el-alert type="warning" :closable="false" style="margin-bottom:14px;">
-        导入会用备份文件<b>覆盖当前全部业务数据</b>（通联、卡片、申请、收卡、地址簿、设置等），此操作不可撤销；登录账号、SMTP 密码和 LoTW 密码保持当前值不变。建议先导出一份当前数据再操作。
+        导入会用备份文件<b>覆盖当前全部业务数据</b>（通联、卡片、申请、收卡、地址簿、设置等），此操作不可撤销；登录账号、SMTP 密码、LoTW 密码和 eQSL 密码保持当前值不变。建议先导出一份当前数据再操作。
       </el-alert>
       <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;">
         <el-upload
@@ -290,7 +334,7 @@ async function handleImport() {
   if (!backupFile.value) { ElMessage.warning('请先选择备份文件'); return }
   try {
     await ElMessageBox.confirm(
-      '导入将覆盖当前全部业务数据（通联、卡片、申请、收卡、地址簿、设置等），此操作不可撤销；登录账号、SMTP 密码和 LoTW 密码保持不变。建议先导出一份当前备份。确定继续？',
+      '导入将覆盖当前全部业务数据（通联、卡片、申请、收卡、地址簿、设置等），此操作不可撤销；登录账号、SMTP 密码、LoTW 密码和 eQSL 密码保持不变。建议先导出一份当前备份。确定继续？',
       '危险操作：导入并覆盖数据',
       { type: 'warning', confirmButtonText: '仍然导入', cancelButtonText: '取消' }
     )
@@ -307,7 +351,7 @@ async function handleImport() {
     ElMessage.success('导入完成：' + (parts.length ? parts.join('，') : '备份为空表'))
     backupFile.value = null
     if (backupUploadRef.value) backupUploadRef.value.clearFiles()
-    loadSite(); loadSmtp(); loadLotw()
+    loadSite(); loadSmtp(); loadLotw(); loadEqsl()
   } catch (e) { /* 拦截器已提示（含回滚说明） */ } finally { importing.value = false }
 }
 
@@ -360,6 +404,77 @@ async function syncLotw() {
     const n = (v) => v || 0
     ElMessage.success(`同步完成：新增 ${n(res.imported)} 条，更新确认 ${n(res.updated)} 条，跳过 ${n(res.skipped)} 条，失败 ${n(res.failed)} 条`)
   } catch (e) { /* 拦截器已提示 */ } finally { syncingLotw.value = false }
+}
+
+// ---- eQSL ----
+const savingEqsl = ref(false)
+const uploadingEqsl = ref(false)
+const syncingEqsl = ref(false)
+const eqslWarnings = ref([])
+const eqslForm = reactive({
+  eqsl_username: '', eqsl_password: '', eqsl_password_set: false,
+  eqsl_since: '', eqsl_last_upload_at: '', eqsl_last_sync_at: '',
+})
+async function loadEqsl() {
+  try {
+    const res = await api.get('/settings/eqsl')
+    eqslForm.eqsl_username = res.eqsl_username || ''
+    eqslForm.eqsl_password = ''
+    eqslForm.eqsl_password_set = !!res.eqsl_password_set
+    eqslForm.eqsl_since = res.eqsl_since || ''
+    eqslForm.eqsl_last_upload_at = res.eqsl_last_upload_at || ''
+    eqslForm.eqsl_last_sync_at = res.eqsl_last_sync_at || ''
+  } catch {}
+}
+async function saveEqsl(silent) {
+  savingEqsl.value = true
+  try {
+    await api.post('/settings/eqsl', {
+      eqsl_username: eqslForm.eqsl_username,
+      eqsl_password: eqslForm.eqsl_password,
+      eqsl_since: eqslForm.eqsl_since || '',
+    })
+    eqslForm.eqsl_password = ''
+    await loadEqsl()
+    if (!silent) ElMessage.success('eQSL 配置已保存')
+    return true
+  } catch (e) {
+    return false
+  } finally { savingEqsl.value = false }
+}
+// eQSL 的警告是逐条文本，收集起来交给上面的 el-alert 展示
+function collectEqslWarnings(res) {
+  const list = Array.isArray(res?.warnings) ? res.warnings.filter(Boolean) : []
+  eqslWarnings.value = list
+  return list
+}
+async function uploadEqsl() {
+  eqslWarnings.value = []
+  if (!(await saveEqsl(true))) return
+  uploadingEqsl.value = true
+  try {
+    const res = await api.post('/settings/eqsl/upload', null, { timeout: 200000 })
+    const n = (v) => v || 0
+    ElMessage.success(`上传完成：候选 ${n(res.candidates)} 条，上传 ${n(res.uploaded)} 条，确认 ${n(res.marked)} 条，无效 ${n(res.invalid)} 条，剩余 ${n(res.remaining)} 条`)
+    collectEqslWarnings(res)
+    await loadEqsl()
+  } catch (err) {
+    if (!err?.response) ElMessage.error(err?.response?.data?.message || 'eQSL 上传超时或网络不通，请稍后再试')
+  } finally { uploadingEqsl.value = false }
+}
+async function syncEqsl() {
+  eqslWarnings.value = []
+  if (!(await saveEqsl(true))) return
+  syncingEqsl.value = true
+  try {
+    const res = await api.post('/settings/eqsl/sync', null, { timeout: 200000 })
+    const n = (v) => v || 0
+    ElMessage.success(`同步完成：上传 ${n(res.uploaded)}，确认 ${n(res.marked)}，接收新增 ${n(res.imported)}，更新 ${n(res.updated)}，跳过 ${n(res.skipped)}，失败 ${n(res.failed)}，未匹配 ${n(res.unmatched)}，剩余 ${n(res.remaining)}`)
+    collectEqslWarnings(res)
+    await loadEqsl()
+  } catch (err) {
+    if (!err?.response) ElMessage.error(err?.response?.data?.message || 'eQSL 同步超时或网络不通，请稍后再试')
+  } finally { syncingEqsl.value = false }
 }
 
 async function loadSmtp() {
@@ -592,7 +707,7 @@ async function revokeSessions() {
   } catch (e) { /* 拦截器已提示 */ }
 }
 
-onMounted(() => { loadSite(); loadSmtp(); loadLotw(); loadSecurity() })
+onMounted(() => { loadSite(); loadSmtp(); loadLotw(); loadEqsl(); loadSecurity() })
 </script>
 
 <style scoped>
