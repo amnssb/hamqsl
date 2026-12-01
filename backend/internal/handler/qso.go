@@ -35,7 +35,12 @@ func (h *QsoHandler) List(c *gin.Context) {
 	case "no", "false":
 		q = q.Where("lotw_qsl_rcvd = ?", false)
 	}
-
+	switch c.Query("eqsl_qsl") {
+	case "yes", "true":
+		q = q.Where("eqsl_qsl_rcvd = ?", true)
+	case "no", "false":
+		q = q.Where("eqsl_qsl_rcvd = ?", false)
+	}
 	var total int64
 	q.Count(&total)
 
