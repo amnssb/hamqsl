@@ -314,6 +314,34 @@ Check "site notice public + sender_email field" ($siN.data.site_notice -eq 'E2E 
 Req 'POST' "$Base/api/settings/site" @{ site_notice = $notice0 } $tok | Out-Null
 Check "site notice restored" ($true)
 
+# ---------- 17.1 eQSL settings (never touch the real eqsl.cc) ----------
+$r = Req 'GET' "$Base/api/settings/eqsl" $null $tok
+$eq0 = D $r
+$eqKeyCount = @($eq0.data.PSObject.Properties.Name).Count
+Check "settings/eqsl GET 200 + password blank + password_set flag" ($r.StatusCode -eq 200 -and $eqKeyCount -gt 0 -and (([string]$eq0.data.eqsl_password) -eq '') -and ($eq0.data.PSObject.Properties.Name -contains 'eqsl_password_set'))
+$eqUser0 = [string]$eq0.data.eqsl_username
+$eqSince0 = [string]$eq0.data.eqsl_since
+$r = Req 'POST' "$Base/api/settings/eqsl" @{ eqsl_username = 'E2E1ABC'; eqsl_password = ''; eqsl_since = '2024-01-01' } $tok
+$eqSave = D $r
+Check "settings/eqsl save 200 + no password echo" ($r.StatusCode -eq 200 -and (([string]$eqSave.data.eqsl_password) -eq ''))
+$r = Req 'GET' "$Base/api/settings/eqsl" $null $tok
+$eq1 = D $r
+$eq1pw = [string]$eq1.data.eqsl_password
+Check "settings/eqsl saved username readable + password still blank" ($r.StatusCode -eq 200 -and $eq1.data.eqsl_username -eq 'E2E1ABC' -and $eq1pw -eq '')
+Check "settings/eqsl never returns a password value" (-not ($r.Content -match '"eqsl_password"\s*:\s*"[^"]+'))
+$eqHasPwd = ($r.StatusCode -eq 200) -and ($eq1.data.eqsl_password_set -eq $true)
+if ($eqHasPwd) {
+  # a password is already stored in this test DB: calling /sync would reach the
+  # real eQSL site, so assert the shape only and leave the endpoint untouched
+  Check "settings/eqsl/sync skipped (password pre-set, no real eqsl.cc call)" ($true)
+} else {
+  $r = Req 'POST' "$Base/api/settings/eqsl/sync" $null $tok
+  Check "settings/eqsl/sync without password -> 422" ($r.StatusCode -eq 422) ("status: " + $r.StatusCode)
+  Check "settings/eqsl/sync response has no password field" (-not ($r.Content -match '"eqsl_password"\s*:'))
+}
+$r = Req 'POST' "$Base/api/settings/eqsl" @{ eqsl_username = $eqUser0; eqsl_password = ''; eqsl_since = $eqSince0 } $tok
+Check "settings/eqsl restored -> 200" ($r.StatusCode -eq 200)
+
 # ---------- 18. QSO record_code sequence monotonic ----------
 $r1 = Req 'POST' "$Base/api/qso-records" @{ call_sign = 'E2ESEQX'; date = '2025-01-01'; scene_type = 'QSO' } $tok
 $r2 = Req 'POST' "$Base/api/qso-records" @{ call_sign = 'E2ESEQY'; date = '2025-01-01'; scene_type = 'QSO' } $tok
