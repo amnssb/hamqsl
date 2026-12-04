@@ -151,7 +151,61 @@ onMounted(async () => {
   color: var(--qsl-muted);
   font-size: 12px;
 }
+/* ---- Endfield 母题：展示页 ---- */
+.count {
+  position: relative;
+  border: 1px solid var(--qsl-line-strong);
+  border-radius: 4px;
+  background: var(--qsl-panel);
+}
+
+/* 黄色 marker bar */
+.count::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 14px;
+  width: 26px;
+  height: 3px;
+  background: var(--ef-accent);
+}
+
+.count b {
+  font-family: var(--qsl-font-mono);
+  font-size: clamp(24px, 3vw, 32px);
+  font-weight: 850;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+}
+
+.count span {
+  font-family: var(--qsl-font-mono);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.qso-row {
+  border-bottom: 1px dashed var(--qsl-line);
+}
+
+.qso-row b {
+  font-family: var(--qsl-font-mono);
+  letter-spacing: 0.04em;
+}
+
+.card-grid img {
+  border: 1px solid var(--qsl-line-strong);
+  border-radius: 2px;
+}
+
+/* 第二块卡片的小节编号 */
+.public-main > section.modern-card:nth-of-type(3) .card-header h2::after {
+  content: "02";
+}
+
 @media (max-width: 640px) {
   .counts { grid-template-columns: repeat(2, 1fr); }
+  .count { padding: 12px 12px; }
 }
 </style>

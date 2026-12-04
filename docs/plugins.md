@@ -3,18 +3,18 @@
 > 目标读者：第一次给本项目写插件的人（包括零背景的接手者 / AI）。
 > 读完就能照着写出一个能启停、能出现在插件页上的完整插件。
 > 机制源头在 `backend/internal/plugin/plugin.go`（接口与管理器）；本文只讲怎么用。
+> 主题已固定为终末地工业风，插件系统只承载功能插件；原公开的主题路由（插件列表、`theme.css`）已移除。
 
 ## 一句话原理
 
-**一个插件 = 后端一个文件 + （可选）前端一个文件 + （可选）主题纹理一个文件。文件名对上就生效，删掉就消失，任何中央清单都不用改。**
+**一个插件 = 后端一个文件 + （可选）前端一个文件。文件名对上就生效，删掉就消失，任何中央清单都不用改。**
 
 ```
 backend/internal/plugins/<插件名>.go          后端：登记、路由、Init（必须）
 frontend/src/plugins/pages/<插件名>.vue       插件页上这个插件自己的按钮/弹窗（可选）
-frontend/src/styles/themes/<插件名>.css       主题的纹理装饰（只有主题插件才可能有）
 ```
 
-三个文件都用插件名对齐：后端 `Meta().Name` 叫什么，前端、纹理文件就叫什么。
+两个文件都用插件名对齐：后端 `Meta().Name` 叫什么，前端文件就叫什么。
 
 ## 最小可用的功能插件
 
@@ -34,7 +34,7 @@ import (
 type myPlugin struct{ db *gorm.DB }
 
 func init() {
-	// order 决定插件页上的先后。现有占位：主题 10-50，stats_daily 60。
+	// order 决定插件页上的先后。现有占位：stats_daily 60。
 	// 挑一个没用过的空档（如 70），不要改别人已经在用的数字。
 	plugin.Add(70, func(db *gorm.DB) plugin.Plugin { return &myPlugin{db: db} })
 }
@@ -45,7 +45,7 @@ func (p *myPlugin) Meta() plugin.Info {
 		Title:       "我的插件",
 		Version:     "1.0.0",
 		Description: "一句话说清它给站长带来什么。",
-		Kind:        "feature", // "theme" 是主题插件，见下文
+		Kind:        "feature", // 目前只有功能插件
 	}
 }
 
@@ -103,28 +103,6 @@ async function open() {
 - 弹窗里跳别的页面用 `useRouter()`（参考 `pages/showcase.vue` 的 `goSettings`）。
 - 颜色只用 `var(--qsl-*)` / `var(--el-*)`，写裸 `#rrggbb` 过不了 CI 的 stylelint。
 
-## 主题插件
-
-主题只管配色，不管路由。把 `Kind` 设成 `"theme"`，实现 `ThemeCSS()`：
-
-```go
-func (p *myTheme) ThemeCSS() string {
-	// 一组 CSS 自定义属性声明（不含选择器），由 /api/public/theme.css 下发。
-	// 原语名和默认值抄 frontend/src/styles/tokens.css 的 Layer 0 注释，
-	// 每个都要给全：缺一个就回落到默认主题的值。
-	return `color-scheme:dark;
---p-bg:#0f151c;
---p-surface:#16202b;
-...`
-}
-```
-
-- 色板：`Info.Swatches` 填 3-4 个代表色，插件页和主题巡检页用它画色点。
-- 纹理（可选）：`frontend/src/styles/themes/<插件名>.css`，选择器统一写
-  `html[data-theme="<插件名>"] ...`，只做装饰（纹理/几何），**不写颜色**——颜色在后端。
-- 生效规则：多个主题同时启用时，`order` 大的盖住小的（后装上的赢）。
-- 主题巡检页 `/admin/theme-lab` 能逐个预览，不用真启停。
-
 ## 给外部网页用的只读接口（可选）
 
 实现 `OpenReader`，路由会挂到 `/api/public/ext/<name>/...`，**无需登录**：
@@ -163,10 +141,10 @@ func (p *myPlugin) OpenRoutes(rg *gin.RouterGroup) {
 | `Title` | 插件页显示名 |
 | `Version` | 语义化版本 |
 | `Description` | 插件页上的一句话说明 |
-| `Kind` | `"feature"` 或 `"theme"` |
-| `Swatches` | 主题色点，只有主题填 |
+| `Kind` | `"feature"`（保留字段，前端仍读取） |
+| `Swatches` | 保留字段；功能插件不填 |
 
-order 现状：主题 10-50（暗色 10、纸墨 20、鱼板 30、蔚蓝档案 40、罗德岛 50），功能插件 60 起。新插件挑空档；两个插件同号时按文件名先 `init` 的排前面。
+order 现状：功能插件 60 起。新插件挑空档；两个插件同号时按文件名先 `init` 的排前面。
 
 ## 验证清单（交插件前跑一遍）
 
@@ -182,8 +160,7 @@ cd frontend && npm run lint:css && npm run build
 1. `GET /api/plugins` 能看到新插件，默认禁用。
 2. 点启用：有界面文件的按钮出现；`/api/ext/<name>/...` 通；重启后保持启用。
 3. 点禁用：接口立刻 404（`QSL-PLUGIN-OFF`）。
-4. 主题：`/api/public/theme.css` 含自己的变量块；插件页/巡检页色点正常；切页无闪烁。
-5. OpenReader：无令牌 `curl` 能拿到 200；禁用后 404。
+4. OpenReader：无令牌 `curl` 能拿到 200；禁用后 404。
 
 ## 已知约束（写代码前看一眼）
 

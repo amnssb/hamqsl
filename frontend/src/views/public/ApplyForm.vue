@@ -502,8 +502,49 @@ onMounted(() => {
 .version-check { position: absolute; top: 6px; right: 6px; color: var(--qsl-primary); }
 .share-tip { font-size: 13px; color: var(--qsl-muted); }
 
+/* ---- Endfield 母题：申请表单 ---- */
+.version-card {
+  border: 1px solid var(--qsl-line-strong);
+  border-radius: 4px;
+}
+
+.version-card:hover {
+  border-color: var(--qsl-line-strong);
+  box-shadow: 3px 3px 0 color-mix(in srgb, var(--ef-accent) 45%, transparent);
+}
+
+.version-card.selected {
+  border-color: var(--ef-accent);
+  background: color-mix(in srgb, var(--ef-accent) 12%, var(--qsl-panel));
+  box-shadow: inset 0 0 0 1px var(--ef-accent);
+}
+
+.version-thumb {
+  border: 1px solid var(--qsl-line);
+  border-radius: 2px;
+}
+
+.version-check {
+  color: var(--qsl-heading);
+}
+
+.mail-section {
+  border: 1px dashed color-mix(in srgb, var(--qsl-ink) 55%, var(--qsl-line));
+  border-radius: 2px;
+}
+
+.share-section {
+  border-top: 1px dashed var(--qsl-line);
+}
+
+.step-heading {
+  border-bottom: 1px solid color-mix(in srgb, var(--qsl-ink) 55%, var(--qsl-line));
+}
+
 @media (max-width: 640px) {
   .version-grid { grid-template-columns: repeat(2, 1fr); }
+  .step-heading h3 { font-size: 14px; }
+  .version-card { padding: 9px; }
 }
 
 .field-tip { margin: 6px 0 0; font-size: 12px; color: var(--qsl-muted); }

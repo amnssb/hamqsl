@@ -147,16 +147,10 @@ func sanitizeMailAddr(raw string) (string, error) {
 	return addr, nil
 }
 
-// mailWrap 统一的 HTML 邮件外壳：标题头 + 正文卡片 + 页脚
+// mailWrap 统一的 HTML 邮件外壳：标题头 + 正文卡片 + 页脚。
+// 具体结构见 emailDoc；保留这个入口，所有 sendMail 调用点继续传正文片段。
 func mailWrap(title, bodyHTML string) string {
-	return fmt.Sprintf(`<!DOCTYPE html>
-<html><body style="margin:0;padding:24px;background:#f6f4ee;font-family:'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif;">
-<div style="max-width:560px;margin:0 auto;background:#ffffff;border:1px solid #e8e4dc;border-radius:8px;overflow:hidden;">
-  <div style="background:#1a2d3d;color:#ffffff;padding:18px 24px;font-size:16px;font-weight:bold;letter-spacing:.05em;">%s</div>
-  <div style="padding:24px;color:#333333;font-size:14px;line-height:1.9;">%s</div>
-  <div style="padding:14px 24px;background:#f8f7f2;color:#9c978d;font-size:12px;border-top:1px solid #e8e4dc;">QSL 卡片管理系统 · 业余无线电</div>
-</div>
-</body></html>`, htmlEscape(title), bodyHTML)
+	return emailDoc(title, "QSL 卡片管理系统 · "+title, bodyHTML)
 }
 
 // siteURL 优先使用设置中的站点地址，否则退回请求 Host（用于邮件中的进度链接）。

@@ -118,15 +118,12 @@ func (h *ExchangeHandler) sendReturnAddressMail(c *gin.Context, ex *model.Exchan
 	}
 	link := siteURL(h.db, c) + "/status/" + ex.RequestCode
 	subject := "QSL 换卡：回寄地址与寄出登记"
-	body := fmt.Sprintf(
-		"<p>您好 <b>%s</b>（%s）：</p>"+
-			"<p>请将您的卡片寄至以下地址：</p>"+
-			"<div style=\"background:#f8f7f2;border:1px dashed #d8d2c6;border-radius:6px;padding:14px 18px;margin:14px 0;white-space:pre-wrap;font-size:14px;line-height:1.8;\">%s</div>"+
-			"<p>寄出后请点击下方按钮登记您的邮寄方式（挂号信填单号 / 平信免填），我们会即时收到记录：</p>"+
-			"<p style=\"text-align:center;margin:24px 0;\"><a href=\"%s\" style=\"display:inline-block;background:#f5a623;color:#1a2d3d;padding:11px 30px;border-radius:4px;text-decoration:none;font-weight:bold;\">登记寄出信息</a></p>"+
-			"<p style=\"color:#999;font-size:12px;word-break:break-all;\">如按钮无法点击，请复制链接：%s</p>"+
-			"<p style=\"margin-bottom:0;\">73！</p>",
-		htmlEscape(ex.Name), htmlEscape(ex.CallSign), htmlEscape(ex.ReturnAddressText), htmlEscape(link), htmlEscape(link))
+	body := "<p style=\"margin:0 0 16px;\">您好 <b>" + htmlEscape(ex.Name) + "</b>（" + htmlEscape(ex.CallSign) + "）：</p>" +
+		"<p style=\"margin:0 0 12px;\">请将您的卡片寄至以下地址：</p>" +
+		emailAddressBlock(ex.ReturnAddressText) +
+		"<p style=\"margin:0 0 4px;\">寄出后请点击下方按钮登记您的邮寄方式（挂号信填单号 / 平信免填），我们会即时收到记录：</p>" +
+		emailButton("登记寄出信息", link) +
+		"<p style=\"margin:24px 0 0;color:#6b6b6b;font-size:13px;letter-spacing:.08em;\">73！</p>"
 	if err := sendMail(h.db, ex.Email, subject, body); err != nil {
 		log.Printf("发送回寄地址邮件失败(%s): %v", ex.Email, err)
 		return err.Error()
@@ -170,24 +167,22 @@ func (h *ExchangeHandler) Approve(c *gin.Context) {
 	if swl && item.Email != "" {
 		subject := "您的换卡申请已通过"
 		var sb strings.Builder
-		sb.WriteString(fmt.Sprintf("<p>您好 <b>%s</b>（%s）：</p>", htmlEscape(item.Name), htmlEscape(item.CallSign)))
-		sb.WriteString("<p>您的换卡申请已 <b style=\"color:#1f8f5f;\">审核通过</b>。</p>")
+		sb.WriteString("<p style=\"margin:0 0 16px;\">您好 <b>" + htmlEscape(item.Name) + "</b>（" + htmlEscape(item.CallSign) + "）：</p>")
+		sb.WriteString(emailCallout("success", "您的换卡申请已 <b>审核通过</b>。"))
 		if addrAuto != "" {
-			sb.WriteString("<p>请将您的收听确认卡(QSL)寄至以下地址：</p>")
-			sb.WriteString("<div style=\"background:#f8f7f2;border:1px dashed #d8d2c6;border-radius:6px;padding:14px 18px;margin:14px 0;white-space:pre-wrap;font-size:14px;line-height:1.8;\">" + htmlEscape(addrAuto) + "</div>")
-			sb.WriteString("<p>寄出后请点击下方按钮登记您的邮寄方式（挂号信填单号 / 平信免填），我们会即时收到记录并尽快制卡回寄：</p>")
+			sb.WriteString("<p style=\"margin:0 0 12px;\">请将您的收听确认卡(QSL)寄至以下地址：</p>")
+			sb.WriteString(emailAddressBlock(addrAuto))
+			sb.WriteString("<p style=\"margin:0 0 4px;\">寄出后请点击下方按钮登记您的邮寄方式（挂号信填单号 / 平信免填），我们会即时收到记录并尽快制卡回寄：</p>")
 		} else {
-			sb.WriteString("<p>接下来请按以下步骤操作：</p>")
-			sb.WriteString("<ol style=\"padding-left:20px;margin:12px 0;\">")
-			sb.WriteString("<li>等待我们向您发送<b>回寄地址</b>（将发送到本邮箱）</li>")
-			sb.WriteString("<li>将您的收听确认卡(QSL)寄出</li>")
-			sb.WriteString("<li>寄出后在进度页登记邮寄方式（挂号信/平信）与单号</li>")
-			sb.WriteString("</ol>")
+			sb.WriteString("<p style=\"margin:0 0 12px;\">接下来请按以下步骤操作：</p>")
+			sb.WriteString(emailSteps([]string{
+				"等待我们向您发送回寄地址（将发送到本邮箱）",
+				"将您的收听确认卡(QSL)寄出",
+				"寄出后在进度页登记邮寄方式（挂号信/平信）与单号",
+			}))
 		}
-		safeLink := htmlEscape(link)
-		sb.WriteString("<p style=\"text-align:center;margin:26px 0;\"><a href=\"" + safeLink + "\" style=\"display:inline-block;background:#f5a623;color:#1a2d3d;padding:11px 30px;border-radius:4px;text-decoration:none;font-weight:bold;\">查看申请进度 / 登记寄出</a></p>")
-		sb.WriteString("<p style=\"color:#999;font-size:12px;word-break:break-all;\">如按钮无法点击，请复制链接：" + safeLink + "</p>")
-		sb.WriteString("<p style=\"margin-bottom:0;\">73！</p>")
+		sb.WriteString(emailButton("查看申请进度 / 登记寄出", link))
+		sb.WriteString("<p style=\"margin:24px 0 0;color:#6b6b6b;font-size:13px;letter-spacing:.08em;\">73！</p>")
 		if err := sendMail(h.db, item.Email, subject, sb.String()); err != nil {
 			log.Printf("SWL 审批邮件发送失败(%s): %v", item.Email, err)
 		}
@@ -224,14 +219,12 @@ func (h *ExchangeHandler) Reject(c *gin.Context) {
 		}
 		link := siteURL(h.db, c) + "/apply"
 		subject := "您的换卡申请未通过"
-		body := fmt.Sprintf(
-			"<p>您好 <b>%s</b>（%s）：</p>"+
-				"<p>很遗憾，您的换卡申请<b style=\"color:#c0392b;\">未通过审核</b>。</p>"+
-				"<div style=\"background:#fdf3f2;border-left:3px solid #c0392b;padding:12px 16px;margin:14px 0;\"><b>拒绝原因：</b>%s</div>"+
-				"<p>欢迎核对信息后重新提交申请。</p>"+
-				"<p style=\"text-align:center;margin:24px 0;\"><a href=\"%s\" style=\"display:inline-block;background:#f5a623;color:#1a2d3d;padding:11px 30px;border-radius:4px;text-decoration:none;font-weight:bold;\">重新申请</a></p>"+
-				"<p style=\"margin-bottom:0;\">73！</p>",
-			htmlEscape(item.Name), htmlEscape(item.CallSign), htmlEscape(reason), htmlEscape(link))
+		body := "<p style=\"margin:0 0 16px;\">您好 <b>" + htmlEscape(item.Name) + "</b>（" + htmlEscape(item.CallSign) + "）：</p>" +
+			"<p style=\"margin:0 0 12px;\">很遗憾，您的换卡申请 <b>未通过审核</b>。</p>" +
+			emailCallout("danger", "<b>拒绝原因：</b>"+htmlEscape(reason)) +
+			"<p style=\"margin:0 0 4px;\">欢迎核对信息后重新提交申请。</p>" +
+			emailButton("重新申请", link) +
+			"<p style=\"margin:24px 0 0;color:#6b6b6b;font-size:13px;letter-spacing:.08em;\">73！</p>"
 		if err := sendMail(h.db, item.Email, subject, body); err != nil {
 			log.Printf("拒绝通知邮件发送失败(%s): %v", item.Email, err)
 		}
@@ -309,14 +302,11 @@ func (h *ExchangeHandler) CreateCard(c *gin.Context) {
 	if strings.ToUpper(ex.SceneType) == "SWL" && ex.Email != "" {
 		link := siteURL(h.db, c) + "/status/" + ex.RequestCode
 		subject := "您的回寄卡片已建单"
-		body := fmt.Sprintf(
-			"<p>您好 <b>%s</b>（%s）：</p>"+
-				"<p>您的回寄卡片已完成建单（卡片编号 <b>%s</b>），后续将打包寄出到您预留的地址。</p>"+
-				"<p>寄出后您可在下方链接查看申请进度与物流信息：</p>"+
-				"<p style=\"text-align:center;margin:24px 0;\"><a href=\"%s\" style=\"display:inline-block;background:#f5a623;color:#1a2d3d;padding:11px 30px;border-radius:4px;text-decoration:none;font-weight:bold;\">查看申请进度</a></p>"+
-				"<p style=\"color:#999;font-size:12px;word-break:break-all;\">如按钮无法点击，请复制链接：%s</p>"+
-				"<p style=\"margin-bottom:0;\">73！</p>",
-			htmlEscape(ex.Name), htmlEscape(ex.CallSign), htmlEscape(card.CardCode), htmlEscape(link), htmlEscape(link))
+		body := "<p style=\"margin:0 0 16px;\">您好 <b>" + htmlEscape(ex.Name) + "</b>（" + htmlEscape(ex.CallSign) + "）：</p>" +
+			emailCallout("info", "您的回寄卡片已完成建单（卡片编号 <b>"+htmlEscape(card.CardCode)+"</b>），后续将打包寄出到您预留的地址。") +
+			"<p style=\"margin:0 0 4px;\">寄出后您可在下方链接查看申请进度与物流信息：</p>" +
+			emailButton("查看申请进度", link) +
+			"<p style=\"margin:24px 0 0;color:#6b6b6b;font-size:13px;letter-spacing:.08em;\">73！</p>"
 		if err := sendMail(h.db, ex.Email, subject, body); err != nil {
 			log.Printf("SWL 回寄卡建卡通知邮件发送失败(%s): %v", ex.Email, err)
 		}
@@ -415,20 +405,18 @@ func (h *ExchangeHandler) ReceiveReturnCard(c *gin.Context) {
 		subject := "您的卡片已收到，回寄卡片已建单"
 		tracking := ""
 		if ex.ReturnMailType == "REGISTERED" {
-			tracking = "（您的单号：" + htmlEscape(ex.ReturnTracking) + "）"
+			tracking = "（您的单号：<b>" + htmlEscape(ex.ReturnTracking) + "</b>）"
 		}
 		cardLine := ""
 		if wrote {
-			cardLine = "，回寄卡片已完成建单（卡片编号 <b>" + card.CardCode + "</b>）"
+			cardLine = "，回寄卡片已完成建单（卡片编号 <b>" + htmlEscape(card.CardCode) + "</b>）"
 		}
-		body := fmt.Sprintf(
-			"<p>您好 <b>%s</b>（%s）：</p>"+
-				"<p>我们已<b style=\"color:#1f8f5f;\">收到您寄出的卡片</b>%s，收卡记录编号 <b>%s</b>%s。</p>"+
-				"<p>回寄卡片制卡寄出后，您可在下方链接查看申请进度与物流信息。</p>"+
-				"<p style=\"text-align:center;margin:24px 0;\"><a href=\"%s\" style=\"display:inline-block;background:#f5a623;color:#1a2d3d;padding:11px 30px;border-radius:4px;text-decoration:none;font-weight:bold;\">查看申请进度</a></p>"+
-				"<p style=\"color:#999;font-size:12px;word-break:break-all;\">如按钮无法点击，请复制链接：%s</p>"+
-				"<p style=\"margin-bottom:0;\">73！</p>",
-			htmlEscape(ex.Name), htmlEscape(ex.CallSign), tracking, htmlEscape(code), cardLine, htmlEscape(link), htmlEscape(link))
+		inner := "<b>我们已收到您寄出的卡片</b>" + tracking + "，收卡记录编号 <b>" + htmlEscape(code) + "</b>" + cardLine + "。"
+		body := "<p style=\"margin:0 0 16px;\">您好 <b>" + htmlEscape(ex.Name) + "</b>（" + htmlEscape(ex.CallSign) + "）：</p>" +
+			emailCallout("success", inner) +
+			"<p style=\"margin:0 0 4px;\">回寄卡片制卡寄出后，您可在下方链接查看申请进度与物流信息。</p>" +
+			emailButton("查看申请进度", link) +
+			"<p style=\"margin:24px 0 0;color:#6b6b6b;font-size:13px;letter-spacing:.08em;\">73！</p>"
 		if err := sendMail(h.db, ex.Email, subject, body); err != nil {
 			mailErr = err.Error()
 			log.Printf("SWL 收卡通知邮件发送失败(%s): %v", ex.Email, err)
