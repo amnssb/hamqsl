@@ -5,9 +5,8 @@
 //
 //	backend/internal/plugins/<插件名>.go      本目录：登记、路由、Init
 //	frontend/src/plugins/pages/<插件名>.vue   插件页上它自己的按钮/弹窗（可选）
-//	frontend/src/styles/themes/<插件名>.css   主题的纹理装饰（可选）
 //
-// 三个文件都对上名字就生效，删掉就消失。完整教程见 docs/plugins.md。
+// 两个文件都对上名字就生效，删掉就消失。完整教程见 docs/plugins.md。
 //
 // 调用示例：
 //

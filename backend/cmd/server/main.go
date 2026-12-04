@@ -98,6 +98,10 @@ func main() {
 	// 呼号大小写不一致时，换卡申请和通联记录对不上，建卡关联会静默失败。
 	handler.NormalizeCallSigns(db)
 
+	// 主题插件已整体下线，清掉遗留的 plugin_enabled_theme_* 开关；
+	// 这些开关再也不会被读取，留着只会污染插件快照和 system_settings。
+	cleanupThemePluginSettings(db)
+
 	bootstrapAdmin(cfg, db)
 	escapeHatch(cfg, db)
 
@@ -154,9 +158,6 @@ func main() {
 	pub.GET("/cards/:card_code", pubH.GetCardByCode)         // 按编号查卡片（公开）
 	pub.GET("/tracking", pubH.QueryTracking)                 // 快递追踪
 	pub.GET("/tracking/:tracking_number", pubH.QueryTracking)
-	pub.GET("/plugins", pm.HandlePublicThemes) // 已启用主题插件（公开页应用皮肤）
-	// 主题配色变量：index.html 用 <link> 预置，首帧即命中正确配色（消除 FOUC）
-	pub.GET("/theme.css", pm.HandleThemeCSS)
 
 	// 认证：登录链路全部走严格限速
 	authH := handler.NewAuthHandler(db)
@@ -324,6 +325,20 @@ func normalizeLegacySceneTypes(db *gorm.DB) {
 			continue
 		}
 		log.Printf("[migrate] %s: %d 行 ONLINE_EYEBALL -> EYEBALL", j.label, res.RowsAffected)
+	}
+}
+
+// cleanupThemePluginSettings 清理已下线主题插件遗留的启用开关。
+// 主题插件文件已整体删除，plugin_enabled_theme_* 不会再被任何代码读取；
+// 留着只会让插件快照多出无效条目，也在 system_settings 里堆积脏数据。
+func cleanupThemePluginSettings(db *gorm.DB) {
+	res := db.Where("key LIKE ?", "plugin_enabled_theme_%").Delete(&model.SystemSetting{})
+	if res.Error != nil {
+		log.Printf("[plugin] 清理主题插件开关失败: %v", res.Error)
+		return
+	}
+	if res.RowsAffected > 0 {
+		log.Printf("[plugin] 已清理 %d 条主题插件开关", res.RowsAffected)
 	}
 }
 

@@ -99,9 +99,9 @@ func (h *SettingsHandler) TestSmtp(c *gin.Context) {
 		response.Fail(c, 422, "请先配置 SMTP 服务器")
 		return
 	}
-	body := "<p>这是一封来自 <b>QSL 卡片管理系统</b> 的测试邮件。</p>" +
-		"<div style=\"background:#f8f7f2;border-left:3px solid #f5a623;padding:12px 16px;margin:14px 0;\">收到此邮件说明 SMTP 配置正确，SWL 审批通知、回寄地址发送、收卡通知等功能将可正常发信。</div>" +
-		"<p style=\"margin-bottom:0;\">73！</p>"
+	body := "<p style=\"margin:0 0 16px;\">这是一封来自 <b>QSL 卡片管理系统</b> 的测试邮件。</p>" +
+		emailCallout("success", "收到此邮件说明 SMTP 配置正确，SWL 审批通知、回寄地址发送、收卡通知等功能将可正常发信。") +
+		"<p style=\"margin:24px 0 0;color:#6b6b6b;font-size:13px;letter-spacing:.08em;\">73！</p>"
 	if err := sendMail(h.db, to, "QSL 卡片管理系统测试邮件", body); err != nil {
 		response.Fail(c, 500, "发送失败: "+err.Error())
 		return

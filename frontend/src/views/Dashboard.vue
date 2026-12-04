@@ -190,16 +190,17 @@ onMounted(async () => {
   place-items: center;
   width: 40px;
   height: 40px;
-  border-radius: 10px;
+  border-radius: 2px;
+  border: 1px solid var(--qsl-line);
+  background: var(--qsl-panel-2);
+  color: var(--qsl-ink);
   font-size: 18px;
 }
-/* 分类强调色走 --qsl-tone-*（定义在 tokens.css）：
-   底色用 color-mix 叠在主题表面之上，暗色主题下不会刺眼，
-   也不再出现裸十六进制（stylelint color-no-hex 会拦）。 */
-.stat-mark.blue { color: var(--qsl-tone-blue); background: color-mix(in srgb, var(--qsl-tone-blue) 12%, transparent); }
-.stat-mark.indigo { color: var(--qsl-tone-indigo); background: color-mix(in srgb, var(--qsl-tone-indigo) 12%, transparent); }
-.stat-mark.amber { color: var(--qsl-tone-amber); background: color-mix(in srgb, var(--qsl-tone-amber) 12%, transparent); }
-.stat-mark.emerald { color: var(--qsl-tone-emerald); background: color-mix(in srgb, var(--qsl-tone-emerald) 12%, transparent); }
+/* 终末地主题下数据图标统一墨色，只有 amber（已发卡片）用信号黄做锚点 */
+.stat-mark.blue,
+.stat-mark.indigo,
+.stat-mark.emerald { color: var(--qsl-ink); background: var(--qsl-panel-2); }
+.stat-mark.amber { color: var(--qsl-on-accent); background: var(--qsl-accent); border-color: var(--qsl-accent); }
 
 .stat-value {
   margin-top: 14px;
@@ -432,11 +433,171 @@ onMounted(async () => {
   line-height: 1.5;
 }
 
+/* ---- Endfield 母题：数据面板 ---- */
+.stat-card {
+  border: 1px solid var(--qsl-line-strong);
+  border-radius: 4px;
+  box-shadow: none;
+  background-color: var(--qsl-panel);
+  /* 右上角刻度线：不新增 DOM，用重复渐变画在卡片底上 */
+  background-image: repeating-linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--qsl-ink) 22%, transparent) 0 1px,
+    transparent 1px 6px
+  );
+  background-repeat: no-repeat;
+  /* 让开右上角的 stat-mark 图标 */
+  background-position: right 62px top 12px;
+  background-size: 40px 5px;
+}
+
+.stat-card:hover {
+  border-color: var(--qsl-line-strong);
+  transform: translate(-1px, -1px);
+  box-shadow: 4px 4px 0 color-mix(in srgb, var(--ef-accent) 55%, transparent);
+}
+
+.stat-label {
+  color: var(--qsl-muted);
+  font-family: var(--qsl-font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.stat-mark {
+  border: 1px solid var(--qsl-line);
+  border-radius: 2px;
+}
+
+.stat-value {
+  margin-top: 12px;
+  font-size: clamp(28px, 4vw, 52px);
+  font-weight: 850;
+  letter-spacing: -0.05em;
+}
+
+/* 黄色 marker bar */
+.stat-value::after {
+  content: "";
+  display: block;
+  width: 28px;
+  height: 3px;
+  margin-top: 8px;
+  background: var(--ef-accent);
+}
+
+.stat-tag {
+  border-radius: 2px;
+}
+
+.workflow-card {
+  border: 1px solid var(--qsl-line-strong);
+  border-radius: 4px;
+  box-shadow: none;
+}
+
+.section-heading h2::after {
+  margin-left: 8px;
+  color: var(--qsl-muted);
+  font-family: var(--qsl-font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  vertical-align: 0.45em;
+}
+
+.dashboard-grid > .workflow-card:nth-child(1) .section-heading h2::after {
+  content: "01";
+}
+
+.dashboard-grid > .workflow-card:nth-child(2) .section-heading h2::after {
+  content: "02";
+}
+
+.pending-badge {
+  border: 1px solid color-mix(in srgb, var(--ef-accent) 55%, var(--qsl-line));
+  border-radius: 2px;
+  color: var(--ef-accent-ink);
+  background: color-mix(in srgb, var(--ef-accent) 18%, var(--qsl-panel));
+  font-family: var(--qsl-font-mono);
+  font-size: 11px;
+}
+
+.section-code {
+  border-radius: 2px;
+  color: var(--qsl-on-accent);
+  background: var(--ef-accent);
+}
+
+.live-dot {
+  border-radius: 0;
+  background: var(--qsl-on-accent);
+  box-shadow: none;
+}
+
+.workflow-row {
+  border-bottom: 1px solid var(--qsl-line-soft);
+}
+
+.workflow-icon {
+  border: 1px solid var(--qsl-line);
+  border-radius: 2px;
+}
+
+.workflow-value {
+  border-radius: 2px;
+  font-family: var(--qsl-font-mono);
+}
+
+.workflow-value.has-val {
+  color: var(--qsl-on-accent);
+  background: var(--ef-accent);
+}
+
+.metric-label::before {
+  content: "";
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  margin-right: 8px;
+  background: var(--ef-accent);
+  vertical-align: 1px;
+}
+
+.metric-value {
+  font-family: var(--qsl-font-mono);
+  font-size: 18px;
+  letter-spacing: -0.02em;
+}
+
+.insight {
+  border: 1px solid var(--qsl-line);
+  border-left: 3px solid var(--ef-accent);
+  border-radius: 2px;
+}
+
 @media (max-width: 1060px) {
   .stat-grid { grid-template-columns: repeat(2, 1fr); }
   .dashboard-grid { grid-template-columns: 1fr; }
 }
 @media (max-width: 600px) {
   .stat-grid { grid-template-columns: 1fr; }
+  .stat-card {
+    background-position: right 58px top 10px;
+    background-size: 32px 4px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dashboard {
+    animation: none;
+  }
+
+  .stat-card,
+  .workflow-arrow {
+    transition: none;
+  }
 }
 </style>

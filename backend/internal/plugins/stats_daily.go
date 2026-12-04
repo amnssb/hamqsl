@@ -17,7 +17,7 @@ import (
 type StatsDaily struct{ db *gorm.DB }
 
 func init() {
-	// 60：排在五个主题后面。数字只决定插件页上的先后，不参与主题谁盖住谁。
+	// 60：只决定插件页上的先后，不参与主题叠加。
 	plugin.Add(60, func(db *gorm.DB) plugin.Plugin { return &StatsDaily{db: db} })
 }
 

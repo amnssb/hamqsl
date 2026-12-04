@@ -416,4 +416,48 @@ onMounted(() => {
   color: var(--qsl-ink);
   font-weight: 600;
 }
+
+/* ---- Endfield 母题：确认页 ---- */
+.detail-row {
+  border-bottom: 1px dashed var(--qsl-line);
+}
+
+.detail-row .value.highlight {
+  font-family: var(--qsl-font-mono);
+  letter-spacing: 0.04em;
+}
+
+.success-content h2 {
+  font-weight: 900;
+  letter-spacing: -0.03em;
+}
+
+.success-details {
+  border: 1px solid var(--qsl-line-strong);
+  border-radius: 4px;
+  background: var(--qsl-panel-2);
+}
+
+.return-box {
+  border: 1px dashed color-mix(in srgb, var(--qsl-ink) 55%, var(--qsl-line));
+  border-radius: 4px;
+  background: var(--qsl-panel-2);
+}
+
+/* 地址块虚线 */
+.station-address {
+  border: 1px dashed color-mix(in srgb, var(--qsl-ink) 55%, var(--qsl-line));
+  border-radius: 2px;
+  box-shadow: none;
+}
+
+@media (max-width: 640px) {
+  .success-details {
+    padding: 14px;
+  }
+
+  .return-box {
+    padding: 16px;
+  }
+}
 </style>

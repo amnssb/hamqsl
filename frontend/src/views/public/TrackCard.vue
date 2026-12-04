@@ -96,4 +96,34 @@ onMounted(() => {
 .tip-card b { color: var(--qsl-heading); font-size: 14px; }
 .tip-card p { margin: 8px 0 10px; color: var(--qsl-muted); font-size: 13px; line-height: 1.7; }
 
+/* ---- Endfield 母题：单号追踪 ---- */
+.carrier-tip {
+  padding-left: 10px;
+  border-left: 3px solid var(--ef-accent);
+}
+
+.tip-card {
+  border-left: 4px solid var(--ef-accent);
+}
+
+.tip-card b {
+  position: relative;
+  padding-left: 10px;
+}
+
+.tip-card b::before {
+  content: "";
+  position: absolute;
+  top: 0.14em;
+  bottom: 0.14em;
+  left: 0;
+  width: 3px;
+  background: var(--ef-accent);
+}
+
+@media (max-width: 640px) {
+  .carrier-tip {
+    font-size: 12.5px;
+  }
+}
 </style>

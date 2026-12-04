@@ -404,9 +404,9 @@ onMounted(() => {
 .notice-block {
   margin: -8px 0 24px;
   padding: 16px 20px;
-  background: color-mix(in srgb, var(--qsl-yellow) 12%, var(--qsl-panel));
-  border: 1px solid color-mix(in srgb, var(--qsl-yellow) 30%, var(--qsl-line));
-  border-left: 4px solid var(--qsl-yellow);
+  background: color-mix(in srgb, var(--qsl-accent) 12%, var(--qsl-panel));
+  border: 1px solid color-mix(in srgb, var(--qsl-accent) 30%, var(--qsl-line));
+  border-left: 4px solid var(--qsl-accent);
   border-radius: var(--qsl-radius);
 }
 .notice-head {
@@ -426,5 +426,100 @@ onMounted(() => {
   white-space: pre-wrap;
   word-break: break-all;
   color: var(--qsl-ink);
+}
+
+/* ---- Endfield 母题：进度时间线 ---- */
+.status-desc {
+  border: 1px solid var(--qsl-line-strong);
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.public-main :deep(.el-steps) {
+  padding: 18px 14px;
+  background: var(--qsl-panel);
+  border: 1px solid var(--qsl-line-strong);
+  border-radius: 4px;
+}
+
+/* 时间线方点 */
+.public-main :deep(.el-step__icon) {
+  border-radius: 2px;
+}
+
+/* 当前节点黄 */
+.public-main :deep(.el-step__head.is-process .el-step__icon) {
+  color: var(--qsl-on-accent);
+  background: var(--ef-accent);
+  border-color: var(--ef-accent);
+}
+
+.public-main :deep(.el-step__head.is-finish .el-step__icon) {
+  color: var(--qsl-panel);
+  background: var(--qsl-ink);
+  border-color: var(--qsl-line-strong);
+}
+
+.public-main :deep(.el-step__title.is-process) {
+  color: var(--qsl-heading);
+  font-weight: 750;
+}
+
+.public-main :deep(.el-step__line) {
+  background: var(--qsl-line);
+}
+
+.mail-block {
+  border: 1px solid var(--qsl-line);
+  border-radius: 4px;
+}
+
+.mail-head b {
+  position: relative;
+  padding-left: 10px;
+}
+
+.mail-head b::before {
+  content: "";
+  position: absolute;
+  top: 0.14em;
+  bottom: 0.14em;
+  left: 0;
+  width: 3px;
+  background: var(--ef-accent);
+}
+
+/* 地址块虚线 */
+.addr-text {
+  border: 1px dashed color-mix(in srgb, var(--ef-accent) 55%, var(--qsl-line));
+  border-radius: 2px;
+}
+
+.notice-block {
+  background: color-mix(in srgb, var(--ef-accent) 12%, var(--qsl-panel));
+  border: 1px solid color-mix(in srgb, var(--ef-accent) 35%, var(--qsl-line));
+  border-left: 4px solid var(--ef-accent);
+  border-radius: 4px;
+}
+
+.sender-mail {
+  border: 1px solid var(--qsl-line);
+  border-radius: 2px;
+}
+
+.refresh-note {
+  font-family: var(--qsl-font-mono);
+  font-size: 11px;
+  letter-spacing: 0.02em;
+}
+
+@media (max-width: 640px) {
+  .public-main :deep(.el-steps) {
+    padding: 14px 10px;
+  }
+
+  .mail-block {
+    padding: 14px 16px;
+  }
 }
 </style>

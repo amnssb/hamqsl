@@ -1,0 +1,341 @@
+/* =============================================================================
+   Endfield 母题 —— 应用自有布局与公开页
+   =============================================================================
+   这一层只做"皮肤之外"的几何与质感：蓝图网格、切角、硬阴影、黄黑标识。
+   颜色一律来自 tokens（--qsl-* / --el-*）。--ef-* 只是本层的几何/短别名：
+   黄色填充统一 --qsl-accent，黄底文字 --qsl-on-accent，
+   需要当文字用的深黄 --qsl-accent-ink（旧黄色 token 不再当文字色）。
+   ========================================================================== */
+
+:root {
+  --ef-accent: var(--qsl-accent);
+  --ef-accent-ink: var(--qsl-accent-ink);
+  --ef-cut: 10px;
+}
+
+/* ---------------------------------------------------------------------------
+   1. 页面底：24px 蓝图网格
+   ------------------------------------------------------------------------- */
+body {
+  background-color: var(--qsl-bg);
+  background-image:
+    linear-gradient(to right, color-mix(in srgb, var(--qsl-ink) 3%, transparent) 1px, transparent 1px),
+    linear-gradient(to bottom, color-mix(in srgb, var(--qsl-ink) 3%, transparent) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+/* 公开页网格加重到 5%，和后台工作台区分开 */
+.public-page {
+  background-color: var(--qsl-bg);
+  background-image:
+    linear-gradient(to right, color-mix(in srgb, var(--qsl-ink) 5%, transparent) 1px, transparent 1px),
+    linear-gradient(to bottom, color-mix(in srgb, var(--qsl-ink) 5%, transparent) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+/* ---------------------------------------------------------------------------
+   2. 标题：大字、紧字距、幽灵字
+   ------------------------------------------------------------------------- */
+.page-heading {
+  position: relative;
+}
+
+.page-heading::before {
+  content: "QSL";
+  position: absolute;
+  top: -26px;
+  right: 0;
+  z-index: 0;
+  color: transparent;
+  font-family: var(--qsl-font-mono);
+  font-size: clamp(56px, 7vw, 96px);
+  font-weight: 900;
+  letter-spacing: -0.06em;
+  line-height: 1;
+  -webkit-text-stroke: 1px color-mix(in srgb, var(--qsl-ink) 8%, transparent);
+  pointer-events: none;
+  user-select: none;
+}
+
+.page-heading > * {
+  position: relative;
+  z-index: 1;
+}
+
+.page-heading h1 {
+  position: relative;
+  padding-left: 14px;
+  font-size: clamp(28px, 3vw, 40px);
+  font-weight: 900;
+  letter-spacing: -0.045em;
+  line-height: 1.02;
+}
+
+.page-heading h1::before {
+  content: "";
+  position: absolute;
+  top: 0.12em;
+  bottom: 0.12em;
+  left: 0;
+  width: 4px;
+  background: var(--ef-accent);
+}
+
+/* 小节标题：3px 黄左条 + 编号 */
+.section-heading h2,
+.card-header h2,
+.step-heading h3 {
+  position: relative;
+  padding-left: 12px;
+}
+
+.section-heading h2::before,
+.card-header h2::before,
+.step-heading h3::before {
+  content: "";
+  position: absolute;
+  top: 0.14em;
+  bottom: 0.14em;
+  left: 0;
+  width: 3px;
+  background: var(--ef-accent);
+}
+
+.card-header h2::after {
+  content: "01";
+  margin-left: 8px;
+  color: var(--qsl-muted);
+  font-family: var(--qsl-font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  vertical-align: 0.45em;
+}
+
+/* ---------------------------------------------------------------------------
+   3. 卡片：1px 墨线、4px 圆角、右上切角、hover 四角括号
+   ------------------------------------------------------------------------- */
+.el-card,
+.stat-card,
+.rcard,
+.workflow-card,
+.service-card,
+.modern-card,
+.stats-panel,
+.login-card {
+  position: relative;
+  border: 1px solid var(--qsl-line-strong);
+  border-radius: 4px;
+  box-shadow: none;
+}
+
+/* ResponsiveTable 的 .rcard 在组件 scoped 样式里也声明了边框，这里提高一级 */
+.layout-main .rcard-list .rcard {
+  border: 1px solid var(--qsl-line-strong);
+  border-radius: 4px;
+  box-shadow: none;
+}
+
+/* public.css 在 ≤640px 把卡片圆角改回 14px，这里保持统一 4px */
+.public-page .modern-card {
+  border-radius: 4px;
+}
+
+.el-card::after,
+.stat-card::after,
+.rcard::after,
+.workflow-card::after,
+.service-card::after,
+.modern-card::after,
+.stats-panel::after,
+.login-card::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 2;
+  width: 0;
+  height: 0;
+  border-top: var(--ef-cut) solid var(--ef-accent);
+  border-left: var(--ef-cut) solid transparent;
+  pointer-events: none;
+}
+
+.el-card::before,
+.stat-card::before,
+.rcard::before,
+.workflow-card::before,
+.service-card::before,
+.modern-card::before,
+.stats-panel::before,
+.login-card::before {
+  content: "";
+  position: absolute;
+  inset: 5px;
+  z-index: 2;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.18s ease;
+  background:
+    linear-gradient(var(--qsl-ink), var(--qsl-ink)) left top / 10px 1px no-repeat,
+    linear-gradient(var(--qsl-ink), var(--qsl-ink)) left top / 1px 10px no-repeat,
+    linear-gradient(var(--qsl-ink), var(--qsl-ink)) right top / 10px 1px no-repeat,
+    linear-gradient(var(--qsl-ink), var(--qsl-ink)) right top / 1px 10px no-repeat,
+    linear-gradient(var(--qsl-ink), var(--qsl-ink)) left bottom / 10px 1px no-repeat,
+    linear-gradient(var(--qsl-ink), var(--qsl-ink)) left bottom / 1px 10px no-repeat,
+    linear-gradient(var(--qsl-ink), var(--qsl-ink)) right bottom / 10px 1px no-repeat,
+    linear-gradient(var(--qsl-ink), var(--qsl-ink)) right bottom / 1px 10px no-repeat;
+}
+
+.el-card:hover::before,
+.stat-card:hover::before,
+.rcard:hover::before,
+.workflow-card:hover::before,
+.service-card:hover::before,
+.modern-card:hover::before,
+.stats-panel:hover::before,
+.login-card:hover::before {
+  opacity: 0.6;
+}
+
+/* ---------------------------------------------------------------------------
+   4. 按钮：在 theme.css 的 EP 皮肤上加硬阴影位移（只动位移与阴影）
+   ------------------------------------------------------------------------- */
+.el-button--primary:not(.is-link):not(.is-text):hover {
+  transform: translate(1px, 1px);
+  box-shadow: 3px 3px 0 var(--qsl-primary);
+}
+
+.el-button--primary:not(.is-link):not(.is-text):active {
+  transform: translate(0, 0);
+  box-shadow: 1px 1px 0 var(--qsl-primary);
+}
+
+/* 公开页的大号提交按钮跟随 2px 硬边 */
+.public-page .submit-btn {
+  border-radius: 2px;
+}
+
+/* ---------------------------------------------------------------------------
+   5. 公开页页头
+   ------------------------------------------------------------------------- */
+.public-header {
+  border-bottom: 1px solid color-mix(in srgb, var(--qsl-ink) 80%, var(--qsl-line));
+}
+
+.public-header h1 {
+  font-size: clamp(22px, 2.6vw, 30px);
+  font-weight: 900;
+  letter-spacing: -0.04em;
+}
+
+.logo-icon {
+  border-radius: 2px;
+  color: var(--qsl-on-accent);
+  background: var(--ef-accent);
+  font-family: var(--qsl-font-mono);
+  box-shadow: 3px 3px 0 color-mix(in srgb, var(--qsl-ink) 16%, transparent);
+}
+
+.home-back-link {
+  border: 1px solid var(--qsl-line-strong);
+  border-radius: 2px;
+  box-shadow: none;
+}
+
+/* ---------------------------------------------------------------------------
+   6. 表格：只做页面级补充，不重复 theme.css 的 EP 内部覆盖
+   ------------------------------------------------------------------------- */
+.layout-main .el-table th.el-table__cell {
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.layout-main .el-table td.el-table__cell {
+  height: 46px;
+}
+
+.layout-main .el-table--striped .el-table__body tr.el-table__row--striped td.el-table__cell {
+  background: var(--qsl-panel);
+}
+
+/* ---------------------------------------------------------------------------
+   7. 步骤徽标
+   ------------------------------------------------------------------------- */
+.step-badge {
+  border-radius: 2px;
+  color: var(--qsl-on-accent);
+  background: var(--ef-accent);
+  box-shadow: 2px 2px 0 color-mix(in srgb, var(--qsl-ink) 14%, transparent);
+}
+
+/* ---------------------------------------------------------------------------
+   8. 移动端 / 减少动态
+   ------------------------------------------------------------------------- */
+@media (max-width: 640px) {
+  .page-heading::before {
+    top: -14px;
+    font-size: 46px;
+  }
+
+  .page-heading h1 {
+    font-size: 24px;
+    padding-left: 12px;
+  }
+
+  .page-heading h1::before {
+    width: 3px;
+  }
+
+  .el-card::after,
+  .stat-card::after,
+  .rcard::after,
+  .workflow-card::after,
+  .service-card::after,
+  .modern-card::after,
+  .stats-panel::after,
+  .login-card::after {
+    border-top-width: 7px;
+    border-left-width: 7px;
+  }
+
+  .el-card::before,
+  .stat-card::before,
+  .rcard::before,
+  .workflow-card::before,
+  .service-card::before,
+  .modern-card::before,
+  .stats-panel::before,
+  .login-card::before {
+    inset: 4px;
+  }
+
+  .public-header h1 {
+    font-size: 20px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .el-card::before,
+  .stat-card::before,
+  .rcard::before,
+  .workflow-card::before,
+  .service-card::before,
+  .modern-card::before,
+  .stats-panel::before,
+  .login-card::before {
+    transition: none;
+  }
+
+  .el-button--primary:not(.is-link):not(.is-text):hover,
+  .el-button--primary:not(.is-link):not(.is-text):active {
+    transform: none;
+  }
+
+  .pulse-indicator,
+  .status-dot,
+  .stats-dot {
+    animation: none !important;
+  }
+}

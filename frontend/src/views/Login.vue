@@ -542,7 +542,7 @@ function backToCredentials() {
   height: 46px;
   font-size: 15px;
   font-weight: 650;
-  border-radius: 10px;
+  border-radius: 2px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -580,6 +580,155 @@ function backToCredentials() {
   color: var(--el-color-primary-hover, var(--el-color-primary));
 }
 
+/* ---- Endfield 母题：黑海报 + 斜纹 + 幽灵 QSL + 套准角标 ---- */
+.login-container {
+  background: transparent;
+}
+
+.login-aside {
+  /* 深色压一层，poster token 仍是蓝调时也能落到黑 */
+  background:
+    linear-gradient(
+      160deg,
+      color-mix(in srgb, var(--qsl-chrome-bg) 82%, transparent) 0%,
+      color-mix(in srgb, var(--qsl-chrome-bg) 66%, transparent) 100%
+    ),
+    linear-gradient(160deg, var(--qsl-poster-from) 0%, var(--qsl-poster-mid) 58%, var(--qsl-poster-to) 100%);
+  isolation: isolate;
+}
+
+.login-aside::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--qsl-poster-text) 5%, transparent) 0 1px,
+    transparent 1px 14px
+  );
+}
+
+.login-aside::after {
+  content: "QSL";
+  position: absolute;
+  right: -16px;
+  bottom: -52px;
+  z-index: 0;
+  color: transparent;
+  font-family: var(--qsl-font-mono);
+  font-size: clamp(150px, 24vw, 340px);
+  font-weight: 900;
+  letter-spacing: -0.08em;
+  line-height: 0.8;
+  -webkit-text-stroke: 1px color-mix(in srgb, var(--qsl-poster-text) 12%, transparent);
+  pointer-events: none;
+  user-select: none;
+}
+
+.radio-waves {
+  z-index: 1;
+}
+
+.radio-waves::before {
+  content: "";
+  position: absolute;
+  inset: -24px;
+  pointer-events: none;
+  opacity: 0.7;
+  background:
+    linear-gradient(var(--ef-accent), var(--ef-accent)) left top / 26px 1px no-repeat,
+    linear-gradient(var(--ef-accent), var(--ef-accent)) left top / 1px 26px no-repeat,
+    linear-gradient(var(--ef-accent), var(--ef-accent)) right top / 26px 1px no-repeat,
+    linear-gradient(var(--ef-accent), var(--ef-accent)) right top / 1px 26px no-repeat,
+    linear-gradient(var(--ef-accent), var(--ef-accent)) left bottom / 26px 1px no-repeat,
+    linear-gradient(var(--ef-accent), var(--ef-accent)) left bottom / 1px 26px no-repeat,
+    linear-gradient(var(--ef-accent), var(--ef-accent)) right bottom / 26px 1px no-repeat,
+    linear-gradient(var(--ef-accent), var(--ef-accent)) right bottom / 1px 26px no-repeat;
+}
+
+.brand-badge {
+  color: var(--qsl-on-accent);
+  background: var(--ef-accent);
+  border-radius: 2px;
+  font-family: var(--qsl-font-mono);
+  box-shadow: 3px 3px 0 color-mix(in srgb, var(--qsl-poster-text) 14%, transparent);
+}
+
+.aside-pill {
+  color: var(--qsl-accent);
+  background: color-mix(in srgb, var(--qsl-accent) 12%, transparent);
+  border-color: color-mix(in srgb, var(--qsl-accent) 45%, transparent);
+  border-left: 3px solid var(--ef-accent);
+  border-radius: 2px;
+}
+
+.login-card {
+  position: relative;
+  border: 1px solid var(--qsl-line-strong);
+  border-radius: 4px;
+  box-shadow: none;
+}
+
+.welcome-badge {
+  position: relative;
+  padding-left: 10px;
+  color: var(--qsl-heading);
+  font-family: var(--qsl-font-mono);
+  letter-spacing: 0.16em;
+}
+
+.welcome-badge::before {
+  content: "";
+  position: absolute;
+  top: 0.1em;
+  bottom: 0.1em;
+  left: 0;
+  width: 3px;
+  background: var(--ef-accent);
+}
+
+.login-header h1 {
+  font-size: clamp(28px, 3vw, 34px);
+  font-weight: 900;
+  letter-spacing: -0.04em;
+}
+
+.login-form :deep(.el-form-item__label) {
+  color: var(--qsl-muted);
+  font-family: var(--qsl-font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.login-footer {
+  border-top: 1px dashed var(--qsl-line);
+}
+
+.status-dot {
+  border-radius: 0;
+  background: var(--ef-accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ef-accent) 25%, transparent);
+}
+
+.back-home-btn {
+  color: var(--qsl-heading);
+  font-family: var(--qsl-font-mono);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wave,
+  .station-pulse,
+  .status-dot {
+    animation: none;
+  }
+}
+
 @media (max-width: 860px) {
   .login-container {
     grid-template-columns: 1fr;
@@ -602,6 +751,31 @@ function backToCredentials() {
   }
   .login-card {
     padding: 24px 20px;
+  }
+}
+
+@media (max-width: 640px) {
+  .login-aside {
+    min-height: 220px;
+    padding: 28px 18px;
+  }
+
+  .aside-kicker {
+    font-size: 24px;
+  }
+
+  .login-aside::after {
+    right: -10px;
+    bottom: -28px;
+    font-size: 120px;
+  }
+
+  .login-card {
+    padding: 22px 16px;
+  }
+
+  .login-header h1 {
+    font-size: 24px;
   }
 }
 </style>

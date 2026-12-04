@@ -1,38 +1,11 @@
 <template>
-  <div class="theme-lab">
+  <div class="ui-lab">
     <div class="page-heading">
       <div>
-        <h1>主题巡检</h1>
-        <p>
-          一页铺满项目实际用到的 Element Plus 组件与自有组件，用来逐个主题肉眼验收。
-          这里的切换<strong>只影响本页预览</strong>，不会改动站点设置。
-        </p>
+        <h1>界面巡检</h1>
+        <p>一页铺满实际用到的 Element Plus 组件与自有组件，用于换肤验收。</p>
       </div>
-      <el-button @click="restore">退出并恢复</el-button>
     </div>
-
-    <el-card class="lab-card">
-      <template #header>
-        <div class="lab-head">
-          <span>预览主题</span>
-          <span class="lab-hint">当前：{{ previewName }}</span>
-        </div>
-      </template>
-      <div class="theme-picker">
-        <button
-          v-for="opt in themeOptions"
-          :key="opt.name"
-          class="theme-chip"
-          :class="{ active: opt.name === current }"
-          @click="preview(opt.name)"
-        >
-          <span class="chip-dots">
-            <i v-for="c in opt.swatches" :key="c" :style="{ background: c }" />
-          </span>
-          <span class="chip-label">{{ opt.title }}</span>
-        </button>
-      </div>
-    </el-card>
 
     <!-- 1. 按钮 -->
     <el-card class="lab-card">
@@ -56,7 +29,7 @@
       <template #header><span>表单控件</span></template>
       <el-form label-width="96px" class="lab-form">
         <el-form-item label="输入框">
-          <el-input v-model="demo.text" placeholder="占位符颜色也要跟着主题走" clearable />
+          <el-input v-model="demo.text" placeholder="占位符颜色跟着 --qsl-* 令牌走" clearable />
         </el-form-item>
         <el-form-item label="多行文本">
           <el-input v-model="demo.textarea" type="textarea" :rows="2" />
@@ -235,38 +208,9 @@
 </template>
 
 <script setup>
-import { computed, reactive, ref, onMounted, onBeforeUnmount } from 'vue'
+import { reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { ArrowDown } from '@element-plus/icons-vue'
-import { applyTheme } from '../plugins/registry'
-import api from '../api'
-
-const DEFAULT_LABEL = '默认主题'
-const DEFAULT_SWATCHES = ['#f8fafc', '#ffffff', '#2563eb', '#10b981']
-
-// 巡检页自己的预览态：只改 <html data-theme> 与皮肤，不碰后端开关
-const current = ref('')
-const serverTheme = ref('') // 进页面时服务端生效的主题，用于退出并恢复
-const themes = ref([]) // 全部主题，含还没启用的，好在这一页逐个看
-
-const themeOptions = computed(() => [
-  { name: '', title: DEFAULT_LABEL, swatches: DEFAULT_SWATCHES },
-  ...themes.value,
-])
-
-const previewName = computed(
-  () => themeOptions.value.find(o => o.name === current.value)?.title || DEFAULT_LABEL
-)
-
-function preview(name) {
-  current.value = name
-  applyTheme(name)
-}
-
-function restore() {
-  current.value = serverTheme.value
-  applyTheme(serverTheme.value)
-}
 
 const dialogVisible = ref(false)
 const demo = reactive({
@@ -296,35 +240,10 @@ function openMessageBox() {
 function openMessage() {
   ElMessage.success('这是一条全局提示')
 }
-
-onMounted(async () => {
-  // 名单、标题、色点都从插件接口来。公开接口只给已启用的，巡检要把没启用的也摆出来。
-  try {
-    const res = await api.get('/plugins')
-    const items = res?.items || []
-    themes.value = items
-      .filter(p => p.kind === 'theme')
-      .map(p => ({
-        name: p.name,
-        title: p.title,
-        swatches: p.swatches && p.swatches.length ? p.swatches : DEFAULT_SWATCHES,
-      }))
-    const enabled = items.filter(p => p.kind === 'theme' && p.enabled).map(p => p.name)
-    serverTheme.value = enabled.length ? enabled[enabled.length - 1] : '' // 和服务端一样，后登记的生效
-  } catch {
-    serverTheme.value = ''
-  }
-  current.value = serverTheme.value
-})
-
-onBeforeUnmount(() => {
-  // 离开页面时把预览态还原，避免影响其它页面的观感
-  applyTheme(serverTheme.value)
-})
 </script>
 
 <style scoped>
-.theme-lab {
+.ui-lab {
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -332,62 +251,6 @@ onBeforeUnmount(() => {
 
 .lab-card {
   margin: 0;
-}
-
-.lab-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.lab-hint {
-  color: var(--qsl-muted);
-  font-size: 12px;
-  font-weight: 500;
-}
-
-.theme-picker {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-}
-
-.theme-chip {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 14px;
-  border: 1px solid var(--qsl-line);
-  border-radius: var(--qsl-radius);
-  background: var(--qsl-panel);
-  color: var(--qsl-ink);
-  font-family: inherit;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: all 0.18s ease;
-}
-
-.theme-chip:hover {
-  border-color: var(--qsl-primary);
-}
-
-.theme-chip.active {
-  border-color: var(--qsl-primary);
-  background: var(--qsl-active-tint);
-  color: var(--qsl-primary);
-}
-
-.chip-dots {
-  display: flex;
-  gap: 2px;
-}
-
-.chip-dots i {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  border: 1px solid var(--qsl-line);
 }
 
 .row {

@@ -1,84 +1,144 @@
 /* =============================================================================
-   设计 token —— 主题系统的唯一"语义层"
+   设计 token —— 单一「终末地」工业主题
    =============================================================================
 
    三层结构（改动只在对应层，别跨层写字面量）：
 
-     Layer 0  原语    --p-*   每个主题一组（~28 个值）。
-                             默认主题写在下面 :root 里；
-                             其它主题由后端下发到 /api/public/theme.css，
-                             以 :root:root[data-theme="..."] 的形式覆盖。
-     Layer 1  语义    --qsl-* 全局唯一一份，从 Layer 0 派生。组件只读这一层。
-     Layer 2  EP 适配 --el-*  全局唯一一份，从 Layer 1 派生。
-                             有了这一层，Element Plus 的 tag / 分页 / 下拉 /
-                             日期选择器 / tooltip / empty 等等会自动跟随主题，
-                             不需要再逐条写 !important 去"蒙版"。
-     Layer 3  皮肤    themes/*.css  每个主题可选的纯装饰（纹理 / SVG / 几何变形）。
-                             不参与调色。
+     Layer 0  原语    --p-*   本文件唯一一组固定值，不再由后端主题覆盖。
+     Layer 1  语义    --qsl-* 全局唯一一份，从 Layer 0 派生。页面/组件只读这一层。
+     Layer 2  EP 适配 --el-*  全局唯一一份，从 Layer 1 派生。Element Plus 的
+                             tag / 分页 / 下拉 / 日期面板 / tooltip / empty
+                             会自动跟随主题，不需要再逐条 !important 蒙版。
+
+   配色规则（务必遵守）：
+     · 墨色 #191919 是主色：链接、EP 主色走 --qsl-primary，永远不是黄色。
+     · 黄色 #fffa00 只做「填充」：主按钮、选中条、标记块、强调底、poster 高光。
+       主按钮走 --qsl-button-primary 三件套；黄底上的文字用 --qsl-on-accent（墨色）；
+       黄色若要当文字，必须用 --qsl-accent-ink（#6b5d00），保证白底可读。
+       页面里不要出现 color: var(--qsl-accent)。
+     · 面是中性灰阶，线是 1px 实线，圆角 4px，阴影只有「描边级」和「浮层级」两档。
 
    ⚠️ 新增页面时只准用 --qsl-*；缺语义就回来加一个，不要写 #rrggbb。
    ========================================================================== */
 
 /* ---------------------------------------------------------------------------
-   Layer 0：默认主题原语（浅色 / 现代）
-   --------------------------------------------------------------------------- */
+   Layer 0：终末地原语（中性灰 + 墨黑 + 工业黄 + 深灰控件）
+   ------------------------------------------------------------------------- */
 :root {
   color-scheme: light;
 
-  --p-bg: #f8fafc;          /* 页面底色 */
-  --p-surface: #ffffff;     /* 卡片 / 输入框 */
-  --p-surface-2: #f1f5f9;   /* 次级面：表头、斑马纹、代码块 */
-  --p-text: #0f172a;        /* 正文 */
-  --p-text-2: #64748b;      /* 次要文字 */
-  --p-heading: #0f172a;     /* 标题 */
-  --p-line: #e2e8f0;        /* 分隔线 / 描边 */
-  --p-brand: #2563eb;       /* 主色 */
-  --p-brand-2: #1d4ed8;     /* 主色按下 / 深色态 */
-  --p-on-brand: #ffffff;    /* 主色之上的文字 */
-  --p-ok: #10b981;
-  --p-warn: #f59e0b;
-  --p-danger: #ef4444;
+  /* 面 / 字 / 线 */
+  --p-bg: #f2f2f2;              /* 页面底色 */
+  --p-surface: #ffffff;         /* 卡片 / 输入框 */
+  --p-surface-2: #f2f2f2;       /* 次级面：表头、斑马纹、代码块 */
+  --p-surface-muted: #e6e6e6;   /* 更沉的面：禁用、占位、分组底 */
+  --p-text: #191919;            /* 正文 */
+  --p-text-2: #626262;          /* 次要文字 */
+  --p-heading: #191919;         /* 标题 */
+  --p-line: #d9d9d9;            /* 分隔线 / 描边 */
+  --p-line-strong: #191919;     /* 强调描边：工业硬边 */
 
-  --p-radius: 8px;
-  --p-shadow-1: 0 1px 3px 0 rgba(0, 0, 0, 0.05), 0 1px 2px -1px rgba(0, 0, 0, 0.05);
-  --p-shadow-2: 0 20px 25px -5px rgba(0, 0, 0, 0.15), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
+  /* 品牌：墨色 */
+  --p-brand: #191919;
+  --p-brand-2: #383838;
+  --p-on-brand: #fafafa;
 
-  /* 玻璃质感：默认不透明、不模糊。
-     主题只要把这两个值改成 rgba(...) / 正数，卡片自动变成磨砂玻璃——
-     不需要再为 .el-card / .stat-card / .rcard 各写一遍 backdrop-filter。 */
-  --p-glass-bg: var(--p-surface);
+  /* 状态色 */
+  --p-ok: #007f43;
+  --p-warn: #b74e00;
+  --p-danger: #de0909;
+
+  /* 强调黄：只做填充，文字用 accent-ink */
+  --p-accent: #fffa00;
+  --p-accent-2: #eeea00;
+  --p-accent-ink: #6b5d00;
+  --p-on-accent: #191919;
+
+  /* 控件深灰：输入框、选择器、开关、次级按钮 */
+  --p-control: #383838;
+  --p-control-hover: #484848;
+  --p-control-pressed: #282828;
+  --p-on-control: #eeeeee;
+
+  /* 数据 / 通知 */
+  --p-data: #2a84b4;
+  --p-notice: #fc6c00;
+
+  /* 形状：4px 基准，卡片 +2，弹窗 +4 */
+  --p-radius: 4px;
+  --p-radius-sm: calc(var(--p-radius) - 2px);      /* 2px */
+  --p-radius-card: calc(var(--p-radius) + 2px);    /* 6px */
+  --p-radius-dialog: calc(var(--p-radius) + 4px);  /* 8px */
+
+  /* 阴影：扁平描边 + 大浮层，只有两档 */
+  --p-shadow-1: 0 0 0 1px rgba(25, 25, 25, 0.04);
+  --p-shadow-2: 0 24px 64px -24px rgba(0, 0, 0, 0.35);
+
+  /* 玻璃质感：本主题不透明、不模糊 */
+  --p-glass-bg: #ffffff;
   --p-glass-blur: 0px;
 
-  /* 深色侧栏（后台左侧导航） */
-  --p-chrome-bg: #0b132b;
-  --p-chrome-text: #f8fafc;
-  --p-chrome-muted: #94a3b8;
+  /* 深色侧栏 / 顶栏 */
+  --p-chrome-bg: #191919;
+  --p-chrome-text: #fafafa;
+  --p-chrome-muted: #8a8a8a;
 }
 
 /* ---------------------------------------------------------------------------
    Layer 1：语义层（组件只读这一层）
-   --------------------------------------------------------------------------- */
+   ------------------------------------------------------------------------- */
 :root {
+  /* 面 / 字 / 线 */
   --qsl-bg: var(--p-bg);
   --qsl-panel: var(--p-surface);
   --qsl-panel-2: var(--p-surface-2);
+  --qsl-surface-muted: var(--p-surface-muted);
   --qsl-ink: var(--p-text);
   --qsl-ink-2: var(--p-text-2);
   --qsl-muted: var(--p-text-2);
   --qsl-heading: var(--p-heading);
   --qsl-line: var(--p-line);
+  --qsl-line-strong: var(--p-line-strong);
+
+  /* 主色：墨色。链接与 EP 主色都走这里，绝不能让链接变黄 */
   --qsl-primary: var(--p-brand);
   --qsl-primary-2: var(--p-brand-2);
   --qsl-on-primary: var(--p-on-brand);
-  --qsl-green: var(--p-ok);
-  --qsl-yellow: var(--p-warn);
-  --qsl-danger: var(--p-danger);
 
-  /* 旧变量名保留：历史样式与主题里引用过，直接删会静默失效 */
+  /* 强调黄：填充 + 墨字 */
+  --qsl-accent: var(--p-accent);
+  --qsl-accent-2: var(--p-accent-2);
+  --qsl-accent-ink: var(--p-accent-ink);
+  --qsl-on-accent: var(--p-on-accent);
+
+  /* 主按钮：信号黄实心 + 墨字。链接和 EP 主色仍是墨色，两者不要混用 */
+  --qsl-button-primary: var(--p-accent);
+  --qsl-button-primary-hover: var(--p-accent-2);
+  --qsl-on-button-primary: var(--p-on-accent);
+
+  /* 控件深灰 */
+  --qsl-control: var(--p-control);
+  --qsl-control-hover: var(--p-control-hover);
+  --qsl-control-pressed: var(--p-control-pressed);
+  --qsl-on-control: var(--p-on-control);
+
+  /* 状态 */
+  --qsl-green: var(--p-ok);
+  --qsl-warn: var(--p-warn);
+  --qsl-danger: var(--p-danger);
+  /* info 取 #25759f 方向：比 --qsl-data 更沉，白底文字对比更稳 */
+  --qsl-info: color-mix(in srgb, var(--p-data) 84%, var(--p-brand));
+  --qsl-data: var(--p-data);
+  --qsl-notice: var(--p-notice);
+
+  /* 旧变量名保留：历史样式与主题里引用过，直接删会静默失效。
+     yellow / orange 以前当文字色用，统一落到 accent-ink；
+     需要黄色背景请页面层显式用 --qsl-accent，本文件不留黄色文字隐患。 */
+  --qsl-yellow: var(--p-accent-ink);
+  --qsl-orange: var(--p-accent-ink);
   --qsl-paper: var(--p-bg);
   --qsl-navy: var(--p-heading);
   --qsl-navy-soft: var(--p-text-2);
-  --qsl-orange: var(--p-brand);
 
   /* 深色侧栏 */
   --qsl-chrome-bg: var(--p-chrome-bg);
@@ -87,50 +147,48 @@
 
   /* 形状与质感 */
   --qsl-radius: var(--p-radius);
-  --qsl-radius-sm: calc(var(--p-radius) - 2px);
-  --qsl-radius-card: calc(var(--p-radius) + 4px);
-  --qsl-radius-dialog: calc(var(--p-radius) + 8px);
+  --qsl-radius-sm: var(--p-radius-sm);
+  --qsl-radius-card: var(--p-radius-card);
+  --qsl-radius-dialog: var(--p-radius-dialog);
   --qsl-card-bg: var(--p-glass-bg);
   --qsl-blur: var(--p-glass-blur);
   --qsl-shadow-1: var(--p-shadow-1);
   --qsl-shadow-2: var(--p-shadow-2);
-  --qsl-shadow-glow: 0 0 24px -4px color-mix(in srgb, var(--qsl-primary) 28%, transparent);
-  --qsl-glow-sm: 0 0 12px -2px color-mix(in srgb, var(--qsl-primary) 32%, transparent);
+  --qsl-shadow-glow: 0 0 24px -4px color-mix(in srgb, var(--qsl-ink) 18%, transparent);
+  --qsl-glow-sm: 0 0 12px -2px color-mix(in srgb, var(--qsl-ink) 22%, transparent);
 
   /* 字体系统：无线电呼号、频率、单号、时间戳走精密等宽字体 */
   --qsl-font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
   --qsl-font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
 
-  /* 徽章与无线电元数据标识 */
-  --qsl-badge-bg: color-mix(in srgb, var(--qsl-primary) 8%, var(--qsl-panel));
-  --qsl-badge-border: color-mix(in srgb, var(--qsl-primary) 22%, var(--qsl-line));
+  /* 徽章与无线电元数据标识：黄系底 + 墨橄榄边 */
+  --qsl-badge-bg: color-mix(in srgb, var(--qsl-accent) 16%, var(--qsl-panel));
+  --qsl-badge-border: color-mix(in srgb, var(--qsl-accent-ink) 32%, var(--qsl-line));
 
-  /* 派生态：焦点环 / 悬停底色 / 选中底色，全部由主色算出，
-     不再每个主题手填 5 个十六进制 */
-  --qsl-focus-ring: color-mix(in srgb, var(--qsl-primary) 22%, transparent);
-  --qsl-hover-tint: color-mix(in srgb, var(--qsl-primary) 8%, transparent);
-  --qsl-active-tint: color-mix(in srgb, var(--qsl-primary) 14%, transparent);
+  /* 派生态：焦点环用 accent-ink 35%，悬停/选中用墨色透明层 */
+  --qsl-focus-ring: color-mix(in srgb, var(--qsl-accent-ink) 35%, transparent);
+  --qsl-hover-tint: color-mix(in srgb, var(--qsl-ink) 6%, transparent);
+  --qsl-active-tint: color-mix(in srgb, var(--qsl-ink) 10%, transparent);
   --qsl-line-soft: color-mix(in srgb, var(--qsl-line) 65%, transparent);
 
   /* 分类强调色：只定义"色相"，底色由使用方用 color-mix 叠在主题表面之上。
-     放在这里而不是组件里，是为了让 color-no-hex 这类规则能覆盖到组件。 */
-  --qsl-tone-blue: #2563eb;
-  --qsl-tone-indigo: #4f46e5;
-  --qsl-tone-amber: #d97706;
-  --qsl-tone-emerald: #059669;
+     全部收敛到终末地色板：钢蓝 / 深钢 / 橄榄黄 / 工业绿。 */
+  --qsl-tone-blue: color-mix(in srgb, var(--qsl-data) 85%, var(--qsl-primary));
+  --qsl-tone-indigo: color-mix(in srgb, var(--qsl-data) 45%, var(--qsl-primary));
+  --qsl-tone-amber: var(--qsl-accent-ink);
+  --qsl-tone-emerald: var(--qsl-green);
 
-  /* 深色"海报"面板（登录页左侧品牌板）。
-     它是有意固定的深色视觉标识，不随主题变；但颜色仍然收敛到 token，
-     避免组件里出现裸十六进制（也便于将来整体换色）。 */
-  --qsl-poster-from: #0b132b;
-  --qsl-poster-mid: #1c2541;
-  --qsl-poster-to: #1e3a8a;
-  --qsl-poster-accent: #3b82f6;
-  --qsl-poster-accent-2: #60a5fa;
-  --qsl-poster-line: #93c5fd;
+  /* 深色"海报"面板（登录页左侧品牌板）：终末地黑黄。
+     有意固定为深色视觉标识，但颜色仍收敛到 token。 */
+  --qsl-poster-from: #0a0a0a;
+  --qsl-poster-mid: #191919;
+  --qsl-poster-to: #262626;
+  --qsl-poster-accent: #fffa00;
+  --qsl-poster-accent-2: #eeea00;
+  --qsl-poster-line: rgba(255, 250, 0, 0.35);
   --qsl-poster-text: #ffffff;
-  --qsl-poster-text-2: #cbd5e1;
-  --qsl-poster-muted: #64748b;
+  --qsl-poster-text-2: #b3b3b3;
+  --qsl-poster-muted: #626262;
 
   /* 二维码必须白底黑码才扫得出来，不跟随主题 */
   --qsl-qr-bg: #ffffff;
@@ -140,13 +198,12 @@
 /* ---------------------------------------------------------------------------
    Layer 2：Element Plus token 适配
    ---------------------------------------------------------------------------
-   这一层是"暗色主题盖不全"的根治办法：EP 组件的底色 / 文字色 / 填充色 /
-   边框色 / 遮罩色全部挂在 --el-* 上，以前只赋了 --el-color-primary，
-   于是 tag、分页、下拉、日期面板、tooltip、empty 永远保持浅色。
-   --------------------------------------------------------------------------- */
+   这一层是"主题盖不全"的根治办法：EP 组件的底色 / 文字色 / 填充色 /
+   边框色 / 遮罩色全部挂在 --el-* 上，只赋 --el-color-primary 的话，
+   tag、分页、下拉、日期面板、tooltip、empty 会永远保持默认浅蓝。
+   ------------------------------------------------------------------------- */
 :root {
-  /* 主色 + 明暗阶：由 --qsl-primary 与 --qsl-bg 混合得到，
-     浅色主题下越浅越淡，深色主题下自动变成越深越淡。 */
+  /* 主色 + 明暗阶：由 --qsl-primary（墨）与 --qsl-bg 混合得到 */
   --el-color-primary: var(--qsl-primary);
   --el-color-primary-dark-2: color-mix(in srgb, var(--qsl-primary) 82%, #000);
   --el-color-primary-light-3: color-mix(in srgb, var(--qsl-primary) 70%, var(--qsl-bg));
@@ -154,6 +211,8 @@
   --el-color-primary-light-7: color-mix(in srgb, var(--qsl-primary) 30%, var(--qsl-bg));
   --el-color-primary-light-8: color-mix(in srgb, var(--qsl-primary) 20%, var(--qsl-bg));
   --el-color-primary-light-9: color-mix(in srgb, var(--qsl-primary) 10%, var(--qsl-bg));
+  /* EP 2.9 未内置该变量，Login.vue 的 var(..., fallback) 会读它 */
+  --el-color-primary-hover: var(--qsl-primary-2);
 
   --el-color-success: var(--qsl-green);
   --el-color-success-dark-2: color-mix(in srgb, var(--qsl-green) 82%, #000);
@@ -163,13 +222,14 @@
   --el-color-success-light-8: color-mix(in srgb, var(--qsl-green) 20%, var(--qsl-bg));
   --el-color-success-light-9: color-mix(in srgb, var(--qsl-green) 10%, var(--qsl-bg));
 
-  --el-color-warning: var(--qsl-yellow);
-  --el-color-warning-dark-2: color-mix(in srgb, var(--qsl-yellow) 82%, #000);
-  --el-color-warning-light-3: color-mix(in srgb, var(--qsl-yellow) 70%, var(--qsl-bg));
-  --el-color-warning-light-5: color-mix(in srgb, var(--qsl-yellow) 50%, var(--qsl-bg));
-  --el-color-warning-light-7: color-mix(in srgb, var(--qsl-yellow) 30%, var(--qsl-bg));
-  --el-color-warning-light-8: color-mix(in srgb, var(--qsl-yellow) 20%, var(--qsl-bg));
-  --el-color-warning-light-9: color-mix(in srgb, var(--qsl-yellow) 10%, var(--qsl-bg));
+  /* warning 用工业橙 #b74e00，不用品牌黄（黄只做填充） */
+  --el-color-warning: var(--qsl-warn);
+  --el-color-warning-dark-2: color-mix(in srgb, var(--qsl-warn) 82%, #000);
+  --el-color-warning-light-3: color-mix(in srgb, var(--qsl-warn) 70%, var(--qsl-bg));
+  --el-color-warning-light-5: color-mix(in srgb, var(--qsl-warn) 50%, var(--qsl-bg));
+  --el-color-warning-light-7: color-mix(in srgb, var(--qsl-warn) 30%, var(--qsl-bg));
+  --el-color-warning-light-8: color-mix(in srgb, var(--qsl-warn) 20%, var(--qsl-bg));
+  --el-color-warning-light-9: color-mix(in srgb, var(--qsl-warn) 10%, var(--qsl-bg));
 
   --el-color-danger: var(--qsl-danger);
   --el-color-error: var(--qsl-danger);
@@ -186,15 +246,15 @@
   --el-color-error-light-8: var(--el-color-danger-light-8);
   --el-color-error-light-9: var(--el-color-danger-light-9);
 
-  --el-color-info: var(--qsl-muted);
-  --el-color-info-dark-2: color-mix(in srgb, var(--qsl-muted) 82%, #000);
-  --el-color-info-light-3: color-mix(in srgb, var(--qsl-muted) 70%, var(--qsl-bg));
-  --el-color-info-light-5: color-mix(in srgb, var(--qsl-muted) 50%, var(--qsl-bg));
-  --el-color-info-light-7: color-mix(in srgb, var(--qsl-muted) 30%, var(--qsl-bg));
-  --el-color-info-light-8: color-mix(in srgb, var(--qsl-muted) 20%, var(--qsl-bg));
-  --el-color-info-light-9: color-mix(in srgb, var(--qsl-muted) 10%, var(--qsl-bg));
+  --el-color-info: var(--qsl-info);
+  --el-color-info-dark-2: color-mix(in srgb, var(--qsl-info) 82%, #000);
+  --el-color-info-light-3: color-mix(in srgb, var(--qsl-info) 70%, var(--qsl-bg));
+  --el-color-info-light-5: color-mix(in srgb, var(--qsl-info) 50%, var(--qsl-bg));
+  --el-color-info-light-7: color-mix(in srgb, var(--qsl-info) 30%, var(--qsl-bg));
+  --el-color-info-light-8: color-mix(in srgb, var(--qsl-info) 20%, var(--qsl-bg));
+  --el-color-info-light-9: color-mix(in srgb, var(--qsl-info) 10%, var(--qsl-bg));
 
-  /* 背景 / 文字 / 边框 / 填充 —— 暗色主题能不能盖全，主要看这一段 */
+  /* 背景 / 文字 / 边框 / 填充 */
   --el-bg-color: var(--qsl-panel);
   --el-bg-color-page: var(--qsl-bg);
   --el-bg-color-overlay: var(--qsl-panel);
@@ -209,9 +269,9 @@
   --el-border-color-light: var(--qsl-line);
   --el-border-color-lighter: var(--qsl-line-soft);
   --el-border-color-extra-light: var(--qsl-line-soft);
-  --el-border-color-dark: color-mix(in srgb, var(--qsl-line) 75%, var(--qsl-ink));
-  --el-border-color-darker: color-mix(in srgb, var(--qsl-line) 55%, var(--qsl-ink));
-  --el-border-color-hover: var(--qsl-muted);
+  --el-border-color-dark: color-mix(in srgb, var(--qsl-line) 60%, var(--qsl-line-strong));
+  --el-border-color-darker: color-mix(in srgb, var(--qsl-line) 40%, var(--qsl-line-strong));
+  --el-border-color-hover: var(--qsl-line-strong);
 
   --el-fill-color: var(--qsl-panel-2);
   --el-fill-color-light: var(--qsl-panel-2);
@@ -227,18 +287,19 @@
   --el-overlay-color-light: color-mix(in srgb, var(--qsl-ink) 40%, transparent);
   --el-overlay-color-lighter: color-mix(in srgb, var(--qsl-ink) 16%, transparent);
 
+  /* 阴影：扁平描边 + 大浮层两级 */
   --el-box-shadow: var(--qsl-shadow-2);
   --el-box-shadow-light: var(--qsl-shadow-1);
   --el-box-shadow-lighter: var(--qsl-shadow-1);
   --el-box-shadow-dark: var(--qsl-shadow-2);
 
-  --el-disabled-bg-color: var(--qsl-panel-2);
+  --el-disabled-bg-color: var(--qsl-surface-muted);
   --el-disabled-text-color: var(--qsl-muted);
   --el-disabled-border-color: var(--qsl-line);
 
-  /* 形状 */
-  --el-border-radius-base: var(--qsl-radius);
-  --el-border-radius-small: var(--qsl-radius-sm);
+  /* 形状：4px 基准，小号 2px，胶囊 9999px */
+  --el-border-radius-base: 4px;
+  --el-border-radius-small: 2px;
   --el-border-radius-round: 9999px;
 
   --el-font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue",

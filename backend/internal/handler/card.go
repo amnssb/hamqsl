@@ -320,9 +320,7 @@ func cardLinkBlock(link string) string {
 	if link == "" {
 		return ""
 	}
-	safe := htmlEscape(link)
-	return "<p style=\"text-align:center;margin:24px 0;\"><a href=\"" + safe + "\" style=\"display:inline-block;background:#f5a623;color:#1a2d3d;padding:11px 30px;border-radius:4px;text-decoration:none;font-weight:bold;\">查看申请进度</a></p>" +
-		"<p style=\"color:#999;font-size:12px;word-break:break-all;\">如按钮无法点击，请复制链接：" + safe + "</p>"
+	return emailButton("查看申请进度", link)
 }
 
 // cardMailContent 按场景生成卡片通知的标题与 HTML 正文
@@ -333,7 +331,7 @@ func cardMailContent(item *model.CardRecord, ex *model.ExchangeRequest, link, sc
 	}
 	// 称呼：姓名优先（申请/通联记录带过来的 owner_name），呼号随其后；
 	// 无关联申请的通联建卡也至少带上对方呼号，不再出现空称呼"您好："
-	hello := "<p>您好" + func() string {
+	hello := "<p style=\"margin:0 0 16px;\">您好" + func() string {
 		call := item.CallSign
 		if ex != nil && ex.CallSign != "" {
 			call = ex.CallSign
@@ -351,19 +349,21 @@ func cardMailContent(item *model.CardRecord, ex *model.ExchangeRequest, link, sc
 		}
 		return out
 	}() + "：</p>"
+	cardCode := htmlEscape(item.CardCode)
+	signoff := "<p style=\"margin:24px 0 0;color:#6b6b6b;font-size:13px;letter-spacing:.08em;\">73！</p>"
 	switch scene {
 	case "created":
-		return "您的卡片已建单", hello + "<p>为您准备的 QSL 卡片已建单（卡片编号 <b>" + item.CardCode + "</b>" + track + "），将尽快寄出。</p>" + cardLinkBlock(link) + "<p style=\"margin-bottom:0;\">73！</p>"
+		return "您的卡片已建单", hello + emailCallout("accent", "为您准备的 QSL 卡片已建单（卡片编号 <b>"+cardCode+"</b>"+track+"），将尽快寄出。") + cardLinkBlock(link) + signoff
 	case "received":
-		return "卡片签收确认", hello + "<p>我们已确认您收到 QSL 卡片（编号 <b>" + item.CardCode + "</b>）。感谢本次换卡，期待与您空中再会！</p>" + cardLinkBlock(link) + "<p style=\"margin-bottom:0;\">73！</p>"
+		return "卡片签收确认", hello + emailCallout("success", "我们已确认您收到 QSL 卡片（编号 <b>"+cardCode+"</b>）。感谢本次换卡，期待与您空中再会！") + cardLinkBlock(link) + signoff
 	case "tracking":
 		status := item.TrackingStatus
 		if status == "" {
 			status = "查询中"
 		}
-		return "快递状态更新", hello + "<p>您的 QSL 卡片（编号 <b>" + item.CardCode + "</b>）快递状态：<b>" + htmlEscape(status) + "</b>" + track + "。</p>" + cardLinkBlock(link) + "<p style=\"margin-bottom:0;\">73！</p>"
+		return "快递状态更新", hello + emailCallout("info", "您的 QSL 卡片（编号 <b>"+cardCode+"</b>）快递状态：<b>"+htmlEscape(status)+"</b>"+track+"。") + cardLinkBlock(link) + signoff
 	default: // sent
-		return "您的卡片已寄出", hello + "<p>您的 QSL 卡片（编号 <b>" + item.CardCode + "</b>）已寄出" + track + "，请注意查收。</p>" + cardLinkBlock(link) + "<p style=\"margin-bottom:0;\">73！</p>"
+		return "您的卡片已寄出", hello + emailCallout("success", "您的 QSL 卡片（编号 <b>"+cardCode+"</b>）已寄出"+track+"，请注意查收。") + cardLinkBlock(link) + signoff
 	}
 }
 

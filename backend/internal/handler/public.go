@@ -1,7 +1,6 @@
 package handler
 
 import (
-	"fmt"
 	"log"
 	"strings"
 
@@ -102,10 +101,11 @@ func (h *PublicHandler) ReturnMail(c *gin.Context) {
 			trackingLine = "<br>单号：<b>" + htmlEscape(tracking) + "</b>"
 		}
 		subject := "对方已回寄卡片：" + card.CallSign + "（" + card.CardCode + "）"
-		// sendMail 自己会套邮件外壳。这里再套一次，信里会嵌进一整份 HTML 文档。
-		body := "<p>卡片 <b>" + htmlEscape(card.CardCode) + "</b>（" + htmlEscape(card.CallSign) + "）的持有人已确认收件并登记回寄：</p>" +
-			"<p>邮寄方式：<b>" + typeName + "</b>" + trackingLine + "<br>登记时间：" + card.ReturnMailedAt + "</p>" +
-			"<p>请留意查收回寄的卡片。</p>"
+		// sendMail 自己会套邮件外壳，这里只传正文片段，避免出现双层 <html>。
+		body := "<p style=\"margin:0 0 16px;\">对方已确认收件并登记回寄：</p>" +
+			emailMetaRow(card.CardCode, card.ReturnMailedAt) +
+			emailCallout("info", "呼号：<b>"+htmlEscape(card.CallSign)+"</b><br>邮寄方式：<b>"+htmlEscape(typeName)+"</b>"+trackingLine) +
+			"<p style=\"margin:0;\">请留意查收回寄的卡片。</p>"
 		if err := sendMail(h.db, notify, subject, body); err != nil {
 			log.Printf("[mail] 回寄提醒发送失败 notify=%s err=%v", notify, err)
 		}
@@ -354,13 +354,19 @@ func (h *PublicHandler) SubmitExchange(c *gin.Context) {
 			eyeballTag = "（网络EYE）"
 		}
 		subject := "新换卡申请：" + ex.CallSign + "（" + sceneName + "）"
-		body := fmt.Sprintf(
-			"<p>收到一条新的换卡申请：</p>"+
-				"<div style=\"background:#f8f7f2;border-left:3px solid #f5a623;padding:12px 16px;margin:14px 0;line-height:2;\">"+
-				"申请编号：<b>%s</b><br>呼号：<b>%s</b>%s<br>场景：%s<br>姓名：%s<br>邮箱：%s<br>"+
-				"申请理由：%s</div>"+
-				"<p>请登录管理后台及时处理。</p>",
-			ex.RequestCode, htmlEscape(ex.CallSign), eyeballTag, htmlEscape(sceneName), htmlEscape(ex.Name), htmlEscape(ex.Email), htmlEscape(ex.ApplicationReason))
+		createdAt := ""
+		if !ex.CreatedAt.IsZero() {
+			createdAt = ex.CreatedAt.Format(cstLayout)
+		}
+		body := "<p style=\"margin:0 0 16px;\">收到一条新的换卡申请：</p>" +
+			emailMetaRow(ex.RequestCode, createdAt) +
+			emailCallout("accent",
+				"呼号：<b>"+htmlEscape(ex.CallSign)+"</b>"+htmlEscape(eyeballTag)+"<br>"+
+					"场景："+htmlEscape(sceneName)+"<br>"+
+					"姓名："+htmlEscape(ex.Name)+"<br>"+
+					"邮箱："+htmlEscape(ex.Email)+"<br>"+
+					"申请理由："+htmlEscape(ex.ApplicationReason)) +
+			"<p style=\"margin:0;\">请登录管理后台及时处理。</p>"
 		if err := sendMail(h.db, notifyEmail, subject, body); err != nil {
 			log.Printf("新申请通知邮件发送失败(%s): %v", notifyEmail, err)
 		}

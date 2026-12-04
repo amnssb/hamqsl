@@ -26,18 +26,18 @@ type Info struct {
 	Title       string   `json:"title"`
 	Version     string   `json:"version"`
 	Description string   `json:"description"`
-	Kind        string   `json:"kind"`               // feature = 功能插件（注入路由）| theme = 主题插件（前端皮肤，后端只管启停）
-	Swatches    []string `json:"swatches,omitempty"` // 插件页色点；只有主题填，和配色写在同一个文件里
+	Kind        string   `json:"kind"`               // feature = 功能插件（注入路由）；保留字段以兼容前端读取
+	Swatches    []string `json:"swatches,omitempty"` // 插件页色点；保留字段以兼容前端读取
 }
 
 // Plugin 插件接口。
-// 主题类插件只需 Meta + 空实现；功能类插件在 Routes 中向 /api/ext/<name> 组注入路由，
+// 功能插件在 Routes 中向 /api/ext/<name> 组注入路由，
 // 该组已自动携带认证与启停守卫（插件禁用时路由返回 404 QSL-PLUGIN-OFF）。
 type Plugin interface {
 	Meta() Info
 	// Init 启动时对已启用插件调用一次（建表/迁移/预热），失败仅记日志不阻塞启动
 	Init(db *gorm.DB) error
-	// Routes 向 /api/ext/<name> 组注册路由（主题类留空）。这组要登录。
+	// Routes 向 /api/ext/<name> 组注册路由。这组要登录。
 	Routes(rg *gin.RouterGroup)
 }
 
@@ -46,15 +46,6 @@ type Plugin interface {
 // 给博客、QRZ 简介这种外部页面取展示数据。不要在这里放写操作。
 type OpenReader interface {
 	OpenRoutes(rg *gin.RouterGroup)
-}
-
-// SkinProvider 由主题类插件可选实现：返回该主题的 CSS 自定义属性声明（不含选择器）。
-//
-// 配色放在后端是有意为之——只有服务端知道"现在哪个主题生效"，也才能把它写进
-// 首帧就会加载的 /api/public/theme.css，从而彻底消除主题闪烁。
-// 纯装饰（纹理、SVG、几何变形）仍然留在前端，按需动态加载。
-type SkinProvider interface {
-	ThemeCSS() string
 }
 
 // Manager 插件注册表与运行时管理。
@@ -66,8 +57,7 @@ type Manager struct {
 	items map[string]Plugin
 	order []string
 
-	// 启用状态的内存缓存：IsEnabled 在每个 /api/ext/* 请求上都会调用，
-	// HandlePublicThemes 还会对每个主题各调一次（5 个主题 = 5 次单行 SELECT）。
+	// 启用状态的内存缓存：IsEnabled 在每个 /api/ext/* 请求上都会调用。
 	// 开关切换频率极低，用 5 秒 TTL 的快照，SetEnabled 时主动失效。
 	stateMu   sync.RWMutex
 	stateAt   time.Time
@@ -99,7 +89,7 @@ func (m *Manager) Register(p Plugin) {
 type Factory func(db *gorm.DB) Plugin
 
 type candidate struct {
-	order int     // 小的先装上。几个主题同时开着时，后装上的盖住先装上的
+	order int     // 小的先装上；同数字时按登记先后
 	new   Factory // 拿到数据库再生成插件
 }
 
@@ -107,10 +97,8 @@ var candidates []candidate // 各插件文件的 init 往这里追加；main 启
 
 // Add 登记一个插件。
 //
-// order 小的先装上。多个主题同时开着时，后装上的盖住先装上的，
-// 这和以前写在 main.go 里的 Register 先后是同一套规则。
-// 现有主题用 10、20、30…，中间留空；新主题要插队就挑一个空档，不用改已经在用的数字。
-// 两个插件用了同一个数字时，先 Add 的排前面（init 按文件名跑）。
+// order 小的先装上；同数字时按登记先后（init 按文件名跑）。
+// 新插件挑一个空档数字即可，不用改已经在用的数字。
 func Add(order int, new Factory) {
 	candidates = append(candidates, candidate{order: order, new: new}) // 文件在，插件就在；删掉文件，这一行不再跑
 }
@@ -161,7 +149,7 @@ func (m *Manager) enabledSnapshot() map[string]bool {
 	}
 	m.stateMu.RUnlock()
 
-	// 公开页首屏会同时要主题列表和 theme.css，两处都读这份快照。
+	// 插件开关在多个请求路径上都会读这份快照。
 	// 过期时只让一个请求查库，另一个等结果，避免同一瞬间打两次。
 	m.stateMu.Lock()
 	defer m.stateMu.Unlock()
@@ -256,9 +244,6 @@ func (m *Manager) Mount(api *gin.RouterGroup) {
 	api.POST("/plugins/:name/disable", middleware.AuthRequired(m.db), m.handleToggle(false))
 	for _, name := range m.order {
 		p := m.items[name]
-		if p.Meta().Kind == "theme" {
-			continue
-		}
 		g := api.Group("/ext/"+name, middleware.AuthRequired(m.db), m.enabledGuard(name))
 		p.Routes(g)
 	}
@@ -342,65 +327,4 @@ func (m *Manager) handleToggle(on bool) gin.HandlerFunc {
 		}
 		response.OKMsg(c, "插件 "+name+" "+verb+"，即时生效")
 	}
-}
-
-// HandlePublicThemes 公开端点：列出已启用的主题插件（公开页据此应用皮肤，无需登录）
-func (m *Manager) HandlePublicThemes(c *gin.Context) {
-	m.mu.RLock()
-	defer m.mu.RUnlock()
-	enabled := m.enabledSnapshot()
-	items := make([]gin.H, 0)
-	for _, name := range m.order {
-		meta := m.items[name].Meta()
-		if meta.Kind == "theme" && enabled[name] {
-			items = append(items, gin.H{"name": meta.Name, "title": meta.Title, "version": meta.Version})
-		}
-	}
-	response.OK(c, gin.H{"items": items})
-}
-
-// ThemeCSS 输出当前站点的主题样式表。
-//
-// 设计要点：
-//  1. 当前生效主题的变量以 "无属性" 的 :root:root 块下发 → index.html 里的
-//     <link rel="stylesheet" href="/api/public/theme.css"> 在第一帧就命中正确配色，
-//     不必等 JS，故没有 FOUC。双伪类 :root:root 是为了稳定压过打包 CSS 里的 :root{}，
-//     不依赖样式表先后顺序（Vite 会把产物 CSS 链接插到 <head> 末尾）。
-//  2. 同时下发每个主题的 [data-theme="..."] 块 → 后台切换主题只需改一个属性，
-//     不用重新请求样式表。
-//  3. 内容只有 CSS 自定义属性（几十行），每次请求现拼即可，无需缓存。
-func (m *Manager) HandleThemeCSS(c *gin.Context) {
-	m.mu.RLock()
-	enabled := m.enabledSnapshot()
-	declsByTheme := make(map[string]string, len(m.order))
-	active := ""
-	for _, name := range m.order {
-		p := m.items[name]
-		if p.Meta().Kind != "theme" || !enabled[name] {
-			continue
-		}
-		sp, ok := p.(SkinProvider)
-		if !ok {
-			continue
-		}
-		declsByTheme[name] = sp.ThemeCSS()
-		active = name
-	}
-	names := append([]string(nil), m.order...)
-	m.mu.RUnlock()
-
-	var b strings.Builder
-	b.WriteString("/* 由 /api/public/theme.css 生成：主题配色变量 */\n")
-	if active != "" {
-		b.WriteString(":root:root{" + declsByTheme[active] + "}\n")
-	}
-	for _, name := range names {
-		if decls, ok := declsByTheme[name]; ok {
-			b.WriteString(`:root:root[data-theme="` + name + `"]{` + decls + "}\n")
-		}
-	}
-
-	c.Header("Cache-Control", "no-cache")
-	c.Header("X-QSL-Theme", active)
-	c.Data(http.StatusOK, "text/css; charset=utf-8", []byte(b.String()))
 }
